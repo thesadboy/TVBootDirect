@@ -11,10 +11,16 @@ import android.view.accessibility.AccessibilityEvent;
 public class BootAccessibilityService extends AccessibilityService {
 
     private static final String TAG = "TVBoot";
+    public static volatile boolean suppressNextAutoLaunch = false;
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        if (suppressNextAutoLaunch) {
+            suppressNextAutoLaunch = false;
+            Log.i(TAG, "AccessibilityService connected from in-app setup, skipping auto-launch");
+            return;
+        }
         String target = BootReceiver.getTargetPackage(this);
         if (TextUtils.isEmpty(target)) {
             Log.i(TAG, "AccessibilityService connected, no target package configured yet");

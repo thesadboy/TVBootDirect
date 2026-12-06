@@ -1,11 +1,13 @@
 package com.local.tvboot;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -17,6 +19,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -182,7 +185,7 @@ public class MainActivity extends Activity {
 
         // Section label
         TextView sectionLabel = new TextView(this);
-        sectionLabel.setText("选择开机直达的第三方桌面（Launcher）或应用（遥控器上下选择，按确认键设为默认）");
+        sectionLabel.setText("选择应用（遥控器上下选择，按确认键可设为开机直达 / 启动 / 禁用或启用）");
         sectionLabel.setTextColor(Color.parseColor("#CBD5E1"));
         sectionLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sectionLabel.setPadding(0, 0, 0, dp(8));
@@ -249,7 +252,15 @@ public class MainActivity extends Activity {
                     holder.labelView.setText(item.label);
                     holder.pkgView.setText(item.packageName);
 
-                    if (isSelected) {
+                    if (!item.enabled) {
+                        convertView.setBackground(
+                                createRoundedRect("#131B2B", "#1E293B", 10, 1));
+                        holder.tagView.setVisibility(View.VISIBLE);
+                        holder.tagView.setText("已禁用");
+                        holder.tagView.setTextColor(Color.parseColor("#F87171"));
+                        holder.tagView.setBackground(
+                                createRoundedRect("#451A1D", "#EF4444", 6, 1));
+                    } else if (isSelected) {
                         convertView.setBackground(
                                 createRoundedRect("#162844", "#3B82F6", 10, 1));
                         holder.tagView.setVisibility(View.VISIBLE);
@@ -271,11 +282,7 @@ public class MainActivity extends Activity {
         listView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                AppEntry item = entries.get(position);
-                BootReceiver.setTargetPackage(MainActivity.this, item.packageName);
-                Toast.makeText(MainActivity.this,
-                        "已设为开机自启：" + item.label, Toast.LENGTH_SHORT).show();
-                refreshStatusUi();
+                showAppActionDialog(entries.get(position));
             }
         });
 
@@ -422,7 +429,7 @@ public class MainActivity extends Activity {
                 a11yOn ? "无障碍自启：已开启" : "无障碍自启：未开启", a11yOn);
 
         btnOneClickA11y.setText(a11yOn ? "无障碍服务已开启 ✅" : "一键开启无障碍");
-        btnDebugSettings.setText(adbOn ? "调试模式设置（已开启）" : "开启调试模式（未开启）");
+        btnDebugSettings.setText(adbOn ? "调试模式已开启 ✅" : "开启调试模式");
 
         String targetPkg = BootReceiver.getTargetPackage(this);
         if (TextUtils.isEmpty(targetPkg)) {
@@ -446,14 +453,16 @@ public class MainActivity extends Activity {
         };
 
         for (Intent query : queries) {
-            List<ResolveInfo> list = pm.queryIntentActivities(query, 0);
+            List<ResolveInfo> list = pm.queryIntentActivities(
+                    query, PackageManager.MATCH_DISABLED_COMPONENTS);
             for (ResolveInfo info : list) {
                 if (info.activityInfo == null) continue;
                 String pkg = info.activityInfo.packageName;
                 if (getPackageName().equals(pkg) || found.containsKey(pkg)) continue;
                 String label = info.loadLabel(pm).toString();
                 Drawable icon = info.loadIcon(pm);
-                found.put(pkg, new AppEntry(label, pkg, icon));
+                boolean appEnabled = info.activityInfo.applicationInfo.enabled;
+                found.put(pkg, new AppEntry(label, pkg, icon, appEnabled));
             }
         }
 
@@ -466,6 +475,203 @@ public class MainActivity extends Activity {
             }
         });
         entries.addAll(sorted);
+    }
+
+    private void showAppActionDialog(final AppEntry item) {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(createRoundedRect("#111A2B", "#2A3C5C", 14, 1));
+        card.setPadding(dp(24), dp(22), dp(24), dp(20));
+
+        // App icon + name + package header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, 0, 0, dp(16));
+
+        ImageView iconView = new ImageView(this);
+        iconView.setImageDrawable(item.icon);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        iconLp.setMarginEnd(dp(14));
+        header.addView(iconView, iconLp);
+
+        LinearLayout infoCol = new LinearLayout(this);
+        infoCol.setOrientation(LinearLayout.VERTICAL);
+        TextView nameView = new TextView(this);
+        nameView.setText(item.label);
+        nameView.setTextColor(Color.WHITE);
+        nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        nameView.setTypeface(Typeface.DEFAULT_BOLD);
+        infoCol.addView(nameView);
+
+        TextView pkgView = new TextView(this);
+        pkgView.setText(item.packageName);
+        pkgView.setTextColor(Color.parseColor("#94A3B8"));
+        pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        infoCol.addView(pkgView);
+
+        header.addView(infoCol, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(header);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.parseColor("#1E293B"));
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.bottomMargin = dp(16);
+        card.addView(divider, divLp);
+
+        if (item.enabled) {
+            final boolean isCurrentTarget = item.packageName.equals(
+                    BootReceiver.getTargetPackage(this));
+            Button btnSetTarget = createDialogButton(
+                    isCurrentTarget ? "取消开机直达" : "★ 设为开机直达目标");
+            btnSetTarget.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    if (isCurrentTarget) {
+                        BootReceiver.setTargetPackage(MainActivity.this, "");
+                        Toast.makeText(MainActivity.this,
+                                "已取消开机直达：" + item.label, Toast.LENGTH_SHORT).show();
+                    } else {
+                        BootReceiver.setTargetPackage(MainActivity.this, item.packageName);
+                        Toast.makeText(MainActivity.this,
+                                "已设为开机直达：" + item.label, Toast.LENGTH_SHORT).show();
+                    }
+                    refreshStatusUi();
+                }
+            });
+            card.addView(btnSetTarget, createDialogBtnParams());
+
+            Button btnLaunch = createDialogButton("▶ 立即启动该应用");
+            btnLaunch.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    if (!BootReceiver.launchPackage(MainActivity.this, item.packageName)) {
+                        Toast.makeText(MainActivity.this,
+                                "启动失败，请确认目标应用状态正常", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+            card.addView(btnLaunch, createDialogBtnParams());
+
+            Button btnDisable = createDialogButton("禁用该应用");
+            btnDisable.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    toggleAppEnabledViaAdb(item);
+                }
+            });
+            card.addView(btnDisable, createDialogBtnParams());
+        } else {
+            Button btnEnable = createDialogButton("启用该应用");
+            btnEnable.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    toggleAppEnabledViaAdb(item);
+                }
+            });
+            card.addView(btnEnable, createDialogBtnParams());
+        }
+
+        Button btnCancel = createDialogButton("取消");
+        btnCancel.setTextColor(Color.parseColor("#94A3B8"));
+        btnCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        card.addView(btnCancel, cancelLp);
+
+        dialog.setContentView(card);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(dp(400), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+    }
+
+    private Button createDialogButton(String text) {
+        Button btn = createActionButton(text);
+        btn.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        btn.setPadding(dp(18), dp(12), dp(18), dp(12));
+        return btn;
+    }
+
+    private LinearLayout.LayoutParams createDialogBtnParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(10);
+        return lp;
+    }
+
+    private void toggleAppEnabledViaAdb(final AppEntry item) {
+        if (!isAdbEnabled()) {
+            Toast.makeText(this,
+                    "检测到调试模式未开启，请先打开 ADB 调试",
+                    Toast.LENGTH_LONG).show();
+            openDeveloperOptions();
+            return;
+        }
+        final boolean targetEnable = !item.enabled;
+        final String actionName = targetEnable ? "启用" : "禁用";
+        Toast.makeText(this, "正在通过本机 ADB " + actionName + " " + item.label + "...",
+                Toast.LENGTH_SHORT).show();
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                LocalAdbClient adb = null;
+                try {
+                    adb = new LocalAdbClient(MainActivity.this);
+                    adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
+                    String cmd = targetEnable
+                            ? "pm enable " + item.packageName
+                            : "pm disable-user --user 0 " + item.packageName;
+                    final String result = adb.runShell(cmd);
+                    Log.i(TAG, "ADB " + cmd + " -> " + result);
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!targetEnable && item.packageName.equals(
+                                    BootReceiver.getTargetPackage(MainActivity.this))) {
+                                BootReceiver.setTargetPackage(MainActivity.this, "");
+                            }
+                            loadLaunchableApps();
+                            refreshStatusUi();
+                            Toast.makeText(MainActivity.this,
+                                    item.label + " 已" + actionName,
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } catch (final Exception e) {
+                    Log.e(TAG, "Failed to " + actionName + " app via ADB", e);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this,
+                                    actionName + "失败：" + e.getMessage(),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } finally {
+                    if (adb != null) {
+                        adb.close();
+                    }
+                }
+            }
+        }).start();
     }
 
     private String findLabelForPackage(String pkg) {
@@ -505,6 +711,7 @@ public class MainActivity extends Activity {
                         updated = current + ":" + serviceComponent;
                     }
 
+                    BootAccessibilityService.suppressNextAutoLaunch = true;
                     adb.runShell("settings put secure enabled_accessibility_services '" + updated + "'");
                     adb.runShell("settings put secure accessibility_enabled 1");
                     Log.i(TAG, "Enabled accessibility service via local ADB");
@@ -657,11 +864,13 @@ public class MainActivity extends Activity {
         final String label;
         final String packageName;
         final Drawable icon;
+        final boolean enabled;
 
-        AppEntry(String label, String packageName, Drawable icon) {
+        AppEntry(String label, String packageName, Drawable icon, boolean enabled) {
             this.label = label;
             this.packageName = packageName;
             this.icon = icon;
+            this.enabled = enabled;
         }
     }
 }
