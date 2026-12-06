@@ -14,13 +14,34 @@ android {
         versionName "1.0.1"
     }
 
+    signingConfigs {
+        release {
+            def keystorePropsFile = rootProject.file('keystore.properties')
+            if (keystorePropsFile.exists()) {
+                def props = new Properties()
+                keystorePropsFile.withInputStream { props.load(it) }
+                storeFile file(props['storeFile'])
+                storePassword props['storePassword']
+                keyAlias props['keyAlias']
+                keyPassword props['keyPassword']
+            } else if (System.getenv('KEYSTORE_PASSWORD')) {
+                storeFile file('release.keystore')
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
             minifyEnabled false
         }
         release {
-            signingConfig signingConfigs.debug
+            def hasReleaseSigning = rootProject.file('keystore.properties').exists() ||
+                    (file('release.keystore').exists() && System.getenv('KEYSTORE_PASSWORD'))
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
         }
     }
