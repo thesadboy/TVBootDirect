@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">开机直达</string>
+    <string name="accessibility_service_description">用于电视开机后自动直达选定的第三方桌面（Launcher）或应用，平时不监听或拦截任何操作。</string>
+</resources>
