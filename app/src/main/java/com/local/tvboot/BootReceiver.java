@@ -6,11 +6,14 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Receives TV boot broadcasts and provides shared target-app launch helpers.
@@ -20,14 +23,17 @@ public class BootReceiver extends BroadcastReceiver {
     private static final String TAG = "TVBoot";
     private static final int LOCAL_ADB_PORT = 5555;
     private static final int LOCAL_ADB_BOOT_TIMEOUT_MS = 10000;
+    private static final int LOCAL_ADB_HEAL_TIMEOUT_MS = 5000;
     public static final String PREFS_NAME = "boot_prefs";
     public static final String KEY_TARGET_PACKAGE = "target_package";
+    public static final String KEY_A11Y_DESIRED = "a11y_desired";
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent != null ? intent.getAction() : null;
         Log.i(TAG, "Received action: " + action);
         launchTargetApp(context);
+        trySelfHealAccessibilityAsync(context, null);
     }
 
     public static String getTargetPackage(Context context) {
@@ -41,6 +47,132 @@ public class BootReceiver extends BroadcastReceiver {
                 .edit()
                 .putString(KEY_TARGET_PACKAGE, packageName)
                 .apply();
+    }
+
+    public static boolean isAccessibilityDesired(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_A11Y_DESIRED, false);
+    }
+
+    public static void setAccessibilityDesired(Context context, boolean desired) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_A11Y_DESIRED, desired)
+                .apply();
+    }
+
+    public static boolean isAccessibilityServiceEnabled(Context context) {
+        String enabledServices = Settings.Secure.getString(
+                context.getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        );
+        if (TextUtils.isEmpty(enabledServices)) {
+            return false;
+        }
+        String pkg = context.getPackageName();
+        String full = pkg + "/" + BootAccessibilityService.class.getName();
+        String shortName = pkg + "/.BootAccessibilityService";
+        return enabledServices.contains(full) || enabledServices.contains(shortName);
+    }
+
+    /**
+     * Deduplicates existing enabled_accessibility_services entries and appends targetComponent.
+     */
+    public static String mergeAccessibilityServices(String current, String pkg, String fullComponent) {
+        String shortComponent = pkg + "/.BootAccessibilityService";
+        Set<String> unique = new LinkedHashSet<>();
+        if (!TextUtils.isEmpty(current) && !"null".equals(current)) {
+            String[] parts = current.split(":");
+            for (String part : parts) {
+                String trimmed = part != null ? part.trim() : "";
+                if (TextUtils.isEmpty(trimmed) || "null".equals(trimmed)) {
+                    continue;
+                }
+                if (trimmed.equals(fullComponent) || trimmed.equals(shortComponent)) {
+                    continue;
+                }
+                unique.add(trimmed);
+            }
+        }
+        unique.add(fullComponent);
+
+        StringBuilder sb = new StringBuilder();
+        for (String item : unique) {
+            if (sb.length() > 0) {
+                sb.append(':');
+            }
+            sb.append(item);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Hardens background/Doze permissions and enables BootAccessibilityService via an active LocalAdbClient.
+     */
+    public static void hardenAndEnableAccessibility(
+            LocalAdbClient adb, Context context, boolean suppressNextAutoLaunch) throws Exception {
+        String pkg = context.getPackageName();
+        String serviceComponent = pkg + "/" + BootAccessibilityService.class.getName();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            adb.runShell("appops set " + pkg + " ACCESS_RESTRICTED_SETTINGS allow");
+        }
+        // Background & Doze whitelist hardening to minimize system kills.
+        adb.runShell("dumpsys deviceidle whitelist +" + pkg);
+        adb.runShell("appops set " + pkg + " RUN_IN_BACKGROUND allow");
+        adb.runShell("appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow");
+        adb.runShell("am set-standby-bucket " + pkg + " active");
+        adb.runShell("setprop persist.vt.hi_intercept_proc 0");
+
+        String current = adb.runShell("settings get secure enabled_accessibility_services");
+        String updated = mergeAccessibilityServices(current, pkg, serviceComponent);
+
+        if (suppressNextAutoLaunch) {
+            BootAccessibilityService.suppressNextAutoLaunch = true;
+        }
+        adb.runShell("settings put secure enabled_accessibility_services '" + updated + "'");
+        adb.runShell("settings put secure accessibility_enabled 1");
+
+        String verify = adb.runShell("settings get secure enabled_accessibility_services");
+        String shortComponent = pkg + "/.BootAccessibilityService";
+        if (TextUtils.isEmpty(verify)
+                || (!verify.contains(serviceComponent) && !verify.contains(shortComponent))) {
+            throw new IllegalStateException("系统未允许开启无障碍服务（当前值：" + verify + "）");
+        }
+    }
+
+    /**
+     * Silently re-enables accessibility if the user had enabled it previously and the system dropped it.
+     */
+    public static void trySelfHealAccessibilityAsync(final Context context, final Runnable onHealed) {
+        final Context appCtx = context.getApplicationContext();
+        if (!isAccessibilityDesired(appCtx) || isAccessibilityServiceEnabled(appCtx)) {
+            return;
+        }
+        if (Settings.Global.getInt(appCtx.getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 1) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                LocalAdbClient adb = null;
+                try {
+                    adb = new LocalAdbClient(appCtx);
+                    adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_HEAL_TIMEOUT_MS);
+                    hardenAndEnableAccessibility(adb, appCtx, true);
+                    Log.i(TAG, "Self-healed accessibility service via local ADB");
+                    if (onHealed != null) {
+                        onHealed.run();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Self-heal accessibility skipped/failed: " + e.getMessage());
+                } finally {
+                    if (adb != null) {
+                        adb.close();
+                    }
+                }
+            }
+        }).start();
     }
 
     public static boolean launchTargetApp(Context context) {

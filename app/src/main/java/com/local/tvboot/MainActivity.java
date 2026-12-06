@@ -399,6 +399,21 @@ public class MainActivity extends Activity {
         super.onResume();
         loadLaunchableApps();
         refreshStatusUi();
+        if (isAccessibilityServiceEnabled()) {
+            BootReceiver.setAccessibilityDesired(this, true);
+        } else if (!autoEnableInProgress && BootReceiver.isAccessibilityDesired(this) && isAdbEnabled()) {
+            BootReceiver.trySelfHealAccessibilityAsync(this, new Runnable() {
+                @Override
+                public void run() {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshStatusUi();
+                        }
+                    });
+                }
+            });
+        }
     }
 
     private void onClickOneClickAccessibility() {
@@ -759,9 +774,6 @@ public class MainActivity extends Activity {
                 "正在尝试通过本机 ADB 开启无障碍，若弹出授权框请点击允许",
                 Toast.LENGTH_LONG).show();
 
-        final String serviceComponent =
-                getPackageName() + "/" + BootAccessibilityService.class.getName();
-
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -769,32 +781,8 @@ public class MainActivity extends Activity {
                 try {
                     adb = new LocalAdbClient(MainActivity.this);
                     adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        // Android 13+ restricts accessibility for sideloaded apps unless allowed via appops.
-                        adb.runShell("appops set " + getPackageName() + " ACCESS_RESTRICTED_SETTINGS allow");
-                    }
-                    // Allow 3rd-party boot/accessibility processes on Hisense Android 14 firmware.
-                    adb.runShell("setprop persist.vt.hi_intercept_proc 0");
-
-                    String current = adb.runShell("settings get secure enabled_accessibility_services");
-                    String updated;
-                    if (TextUtils.isEmpty(current) || "null".equals(current)) {
-                        updated = serviceComponent;
-                    } else if (current.contains(serviceComponent)) {
-                        updated = current;
-                    } else {
-                        updated = current + ":" + serviceComponent;
-                    }
-
-                    BootAccessibilityService.suppressNextAutoLaunch = true;
-                    adb.runShell("settings put secure enabled_accessibility_services '" + updated + "'");
-                    adb.runShell("settings put secure accessibility_enabled 1");
-
-                    String verify = adb.runShell("settings get secure enabled_accessibility_services");
-                    if (TextUtils.isEmpty(verify) || !verify.contains(serviceComponent)) {
-                        throw new IllegalStateException("系统未允许开启无障碍服务（当前值：" + verify + "）");
-                    }
+                    BootReceiver.hardenAndEnableAccessibility(adb, MainActivity.this, true);
+                    BootReceiver.setAccessibilityDesired(MainActivity.this, true);
                     Log.i(TAG, "Enabled accessibility service via local ADB");
 
                     runOnUiThread(new Runnable() {
@@ -846,16 +834,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isAccessibilityServiceEnabled() {
-        String enabledServices = Settings.Secure.getString(
-                getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        );
-        if (TextUtils.isEmpty(enabledServices)) {
-            return false;
-        }
-        String targetComponent = getPackageName() + "/" + BootAccessibilityService.class.getName();
-        return enabledServices.contains(targetComponent)
-                || enabledServices.contains(getPackageName() + "/.BootAccessibilityService");
+        return BootReceiver.isAccessibilityServiceEnabled(this);
     }
 
     private TextView createBadgeView() {
