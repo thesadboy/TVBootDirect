@@ -536,10 +536,13 @@ public class MainActivity extends Activity {
                     dialog.dismiss();
                     if (isCurrentTarget) {
                         BootReceiver.setTargetPackage(MainActivity.this, "");
+                        BootReceiver.syncSystemBootConfigAsync(MainActivity.this, "", item.packageName);
                         Toast.makeText(MainActivity.this,
                                 "已取消开机直达：" + item.label, Toast.LENGTH_SHORT).show();
                     } else {
+                        String prev = BootReceiver.getTargetPackage(MainActivity.this);
                         BootReceiver.setTargetPackage(MainActivity.this, item.packageName);
+                        BootReceiver.syncSystemBootConfigAsync(MainActivity.this, item.packageName, prev);
                         Toast.makeText(MainActivity.this,
                                 "已设为开机直达：" + item.label, Toast.LENGTH_SHORT).show();
                     }
@@ -712,6 +715,7 @@ public class MainActivity extends Activity {
                             if (!targetEnable && item.packageName.equals(
                                     BootReceiver.getTargetPackage(MainActivity.this))) {
                                 BootReceiver.setTargetPackage(MainActivity.this, "");
+                                BootReceiver.syncSystemBootConfigAsync(MainActivity.this, "", item.packageName);
                             }
                             loadLaunchableApps();
                             refreshStatusUi();
@@ -770,6 +774,8 @@ public class MainActivity extends Activity {
                         // Android 13+ restricts accessibility for sideloaded apps unless allowed via appops.
                         adb.runShell("appops set " + getPackageName() + " ACCESS_RESTRICTED_SETTINGS allow");
                     }
+                    // Allow 3rd-party boot/accessibility processes on Hisense Android 14 firmware.
+                    adb.runShell("setprop persist.vt.hi_intercept_proc 0");
 
                     String current = adb.runShell("settings get secure enabled_accessibility_services");
                     String updated;
