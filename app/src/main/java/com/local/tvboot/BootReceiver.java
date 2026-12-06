@@ -36,14 +36,34 @@ public class BootReceiver extends BroadcastReceiver {
         trySelfHealAccessibilityAsync(context, null);
     }
 
+    private static SharedPreferences getPrefs(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            Context deContext = context.createDeviceProtectedStorageContext();
+            SharedPreferences dePrefs = deContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            if (!dePrefs.contains(KEY_TARGET_PACKAGE)) {
+                try {
+                    SharedPreferences cePrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    String legacy = cePrefs.getString(KEY_TARGET_PACKAGE, "");
+                    if (!TextUtils.isEmpty(legacy)) {
+                        dePrefs.edit().putString(KEY_TARGET_PACKAGE, legacy).apply();
+                    }
+                } catch (IllegalStateException ignored) {
+                    // Credential-encrypted storage unavailable during direct boot.
+                }
+            }
+            return dePrefs;
+        }
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
     public static String getTargetPackage(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = getPrefs(context);
         String pkg = prefs.getString(KEY_TARGET_PACKAGE, "");
         return pkg != null ? pkg.trim() : "";
     }
 
     public static void setTargetPackage(Context context, String packageName) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        getPrefs(context)
                 .edit()
                 .putString(KEY_TARGET_PACKAGE, packageName)
                 .apply();
