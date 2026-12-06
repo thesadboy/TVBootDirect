@@ -11,6 +11,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -701,6 +702,11 @@ public class MainActivity extends Activity {
                     adb = new LocalAdbClient(MainActivity.this);
                     adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
 
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        // Android 13+ restricts accessibility for sideloaded apps unless allowed via appops.
+                        adb.runShell("appops set " + getPackageName() + " ACCESS_RESTRICTED_SETTINGS allow");
+                    }
+
                     String current = adb.runShell("settings get secure enabled_accessibility_services");
                     String updated;
                     if (TextUtils.isEmpty(current) || "null".equals(current)) {
@@ -714,6 +720,11 @@ public class MainActivity extends Activity {
                     BootAccessibilityService.suppressNextAutoLaunch = true;
                     adb.runShell("settings put secure enabled_accessibility_services '" + updated + "'");
                     adb.runShell("settings put secure accessibility_enabled 1");
+
+                    String verify = adb.runShell("settings get secure enabled_accessibility_services");
+                    if (TextUtils.isEmpty(verify) || !verify.contains(serviceComponent)) {
+                        throw new IllegalStateException("系统未允许开启无障碍服务（当前值：" + verify + "）");
+                    }
                     Log.i(TAG, "Enabled accessibility service via local ADB");
 
                     runOnUiThread(new Runnable() {
