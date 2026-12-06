@@ -27,7 +27,7 @@ public class BootAccessibilityService extends AccessibilityService {
             return;
         }
         Log.i(TAG, "AccessibilityService connected, launching " + target);
-        BootReceiver.launchPackage(this, target);
+        BootReceiver.launchPackageAuto(this, target);
         BootReceiver.syncSystemBootConfigAsync(this, target, null);
     }
 

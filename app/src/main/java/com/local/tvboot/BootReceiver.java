@@ -24,9 +24,13 @@ public class BootReceiver extends BroadcastReceiver {
     private static final int LOCAL_ADB_PORT = 5555;
     private static final int LOCAL_ADB_BOOT_TIMEOUT_MS = 10000;
     private static final int LOCAL_ADB_HEAL_TIMEOUT_MS = 5000;
+    private static final long AUTO_LAUNCH_COOLDOWN_MS = 15000L;
     public static final String PREFS_NAME = "boot_prefs";
     public static final String KEY_TARGET_PACKAGE = "target_package";
     public static final String KEY_A11Y_DESIRED = "a11y_desired";
+
+    private static volatile long lastAutoLaunchTimeMs = 0L;
+    private static volatile String lastAutoLaunchPackage = "";
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -196,7 +200,29 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     public static boolean launchTargetApp(Context context) {
-        return launchPackage(context, getTargetPackage(context));
+        return launchPackageAuto(context, getTargetPackage(context));
+    }
+
+    /**
+     * Auto-launch helper with a short cooldown to avoid duplicate launches across
+     * DirectBootHomeActivity, BootAccessibilityService, and BootReceiver.
+     */
+    public static boolean launchPackageAuto(Context context, String packageName) {
+        if (TextUtils.isEmpty(packageName)) {
+            return false;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (packageName.equals(lastAutoLaunchPackage)
+                && (now - lastAutoLaunchTimeMs) < AUTO_LAUNCH_COOLDOWN_MS) {
+            Log.i(TAG, "Skipping duplicate auto-launch for " + packageName);
+            return true;
+        }
+        boolean ok = launchPackage(context, packageName);
+        if (ok) {
+            lastAutoLaunchPackage = packageName;
+            lastAutoLaunchTimeMs = now;
+        }
+        return ok;
     }
 
     /**

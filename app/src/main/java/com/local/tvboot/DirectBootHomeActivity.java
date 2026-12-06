@@ -67,6 +67,14 @@ public class DirectBootHomeActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (dispatched && !isFinishing()) {
+            finish();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         stopAnimations();
@@ -422,10 +430,21 @@ public class DirectBootHomeActivity extends Activity {
             return;
         }
 
-        if (isUserUnlocked() && BootReceiver.launchPackage(this, target)) {
+        if (isUserUnlocked() && BootReceiver.launchPackageAuto(this, target)) {
             dispatched = true;
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             Log.i(TAG, "DirectBootHomeActivity launched target: " + target);
-            finish();
+            // Keep loading animation visible until target covers this activity (onStop),
+            // with a safety timeout so this activity never lingers.
+            handler.removeCallbacksAndMessages(null);
+            handler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing()) {
+                        finish();
+                    }
+                }
+            }, 4000);
             return;
         }
 
