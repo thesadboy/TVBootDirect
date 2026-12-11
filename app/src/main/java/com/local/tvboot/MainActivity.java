@@ -3,6 +3,7 @@ package com.local.tvboot;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -11,6 +12,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -25,21 +27,30 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.io.File;
 
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * TV-friendly dashboard to inspect ADB/accessibility status, one-click enable
@@ -51,116 +62,210 @@ public class MainActivity extends Activity {
     private static final int LOCAL_ADB_PORT = 5555;
     private static final int LOCAL_ADB_TIMEOUT_MS = 30000;
 
-    private TextView adbBadgeView;
-    private TextView a11yBadgeView;
-    private TextView targetSummaryView;
-    private Button btnOneClickA11y;
-    private Button btnDebugSettings;
-    private Button btnLaunchNow;
-    private ListView listView;
+    private ImageView targetIconView;
+    private TextView targetNameView;
+    private TextView targetPkgView;
+    private View targetCardView;
+    private View a11yDotView;
+    private TextView a11yStatusText;
+    private View adbDotView;
+    private TextView adbStatusText;
+    private TextView transitionValueText;
+    private TextView appCountView;
+    private View rowOneClickA11y;
+    private GridView appGridView;
 
     private final List<AppEntry> entries = new ArrayList<>();
     private ArrayAdapter<AppEntry> adapter;
     private boolean autoEnableInProgress = false;
+    private String cachedTargetPkg = "";
+    private int appsLoadSeq = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         FrameLayout frameRoot = new FrameLayout(this);
-        frameRoot.setBackgroundColor(Color.parseColor("#0B0F17"));
+        frameRoot.setBackgroundColor(Color.parseColor("#090D16"));
 
+        // Dual-pane TV layout: Left Control Rail + Right 2-Column App Grid
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0B0F17"));
-        root.setPadding(dp(36), dp(28), dp(36), dp(24));
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setBackgroundColor(Color.parseColor("#090D16"));
+        root.setPadding(dp(28), dp(24), dp(28), dp(24));
 
-        // Header row: Logo + Title + Status Badges
-        LinearLayout headerRow = new LinearLayout(this);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(0, 0, 0, dp(12));
+        // ================= LEFT CONTROL RAIL =================
+        LinearLayout leftRail = new LinearLayout(this);
+        leftRail.setOrientation(LinearLayout.VERTICAL);
+        leftRail.setBackground(createRoundedRect("#0F1624", "#1D2A40", 16, 1));
+        leftRail.setPadding(dp(20), dp(20), dp(20), dp(18));
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(
+                dp(304), ViewGroup.LayoutParams.MATCH_PARENT);
+        railLp.setMarginEnd(dp(22));
+
+        // 1. Brand header
+        LinearLayout brandRow = new LinearLayout(this);
+        brandRow.setOrientation(LinearLayout.HORIZONTAL);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView headerLogo = new ImageView(this);
         headerLogo.setImageResource(R.drawable.ic_launcher);
-        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(46), dp(46));
-        logoLp.setMarginEnd(dp(14));
-        headerRow.addView(headerLogo, logoLp);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        logoLp.setMarginEnd(dp(12));
+        brandRow.addView(headerLogo, logoLp);
 
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout titleLine = new LinearLayout(this);
+        titleLine.setOrientation(LinearLayout.HORIZONTAL);
+        titleLine.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView titleView = new TextView(this);
         titleView.setText("开机直达");
         titleView.setTextColor(Color.WHITE);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        titleBox.addView(titleView);
+        titleLine.addView(titleView);
+
+        TextView versionBadge = new TextView(this);
+        versionBadge.setText("v" + AppUpdater.getCurrentVersionName());
+        versionBadge.setTextColor(Color.parseColor("#94A3B8"));
+        versionBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        versionBadge.setTypeface(Typeface.MONOSPACE);
+        versionBadge.setBackground(createRoundedRect("#162135", "#26354E", 99, 1));
+        versionBadge.setPadding(dp(7), dp(1), dp(7), dp(1));
+        LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        verLp.setMarginStart(dp(8));
+        titleLine.addView(versionBadge, verLp);
+        titleBox.addView(titleLine);
 
         TextView subtitleView = new TextView(this);
-        subtitleView.setText("第三方电视桌面（Launcher）开机直达助手");
-        subtitleView.setTextColor(Color.parseColor("#94A3B8"));
-        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        subtitleView.setText("海信电视第三方桌面开机助手");
+        subtitleView.setTextColor(Color.parseColor("#64748B"));
+        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         titleBox.addView(subtitleView);
 
-        headerRow.addView(titleBox, new LinearLayout.LayoutParams(
+        brandRow.addView(titleBox, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        leftRail.addView(brandRow);
 
-        LinearLayout badgeRow = new LinearLayout(this);
-        badgeRow.setOrientation(LinearLayout.HORIZONTAL);
-        badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+        // 2. Current Boot Target Card
+        LinearLayout targetCard = new LinearLayout(this);
+        targetCard.setOrientation(LinearLayout.VERTICAL);
+        targetCard.setBackground(createRoundedRect("#141F33", "#253756", 12, 1));
+        targetCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+        targetCardView = targetCard;
 
-        adbBadgeView = createBadgeView();
-        a11yBadgeView = createBadgeView();
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        badgeLp.setMarginStart(dp(10));
-        badgeRow.addView(adbBadgeView);
-        badgeRow.addView(a11yBadgeView, badgeLp);
-        headerRow.addView(badgeRow);
+        TextView targetKicker = new TextView(this);
+        targetKicker.setText("当前开机直达目标");
+        targetKicker.setTextColor(Color.parseColor("#64748B"));
+        targetKicker.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        targetCard.addView(targetKicker);
 
-        root.addView(headerRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Target app banner
-        targetSummaryView = new TextView(this);
-        targetSummaryView.setTextColor(Color.parseColor("#93C5FD"));
-        targetSummaryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        targetSummaryView.setBackground(createRoundedRect("#131C2E", "#1E293B", 10, 1));
-        targetSummaryView.setPadding(dp(16), dp(10), dp(16), dp(10));
-        LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(
+        LinearLayout targetContent = new LinearLayout(this);
+        targetContent.setOrientation(LinearLayout.HORIZONTAL);
+        targetContent.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bannerLp.bottomMargin = dp(14);
-        root.addView(targetSummaryView, bannerLp);
+        tcLp.topMargin = dp(8);
 
-        // Action buttons row
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams actionRowLp = new LinearLayout.LayoutParams(
+        targetIconView = new ImageView(this);
+        LinearLayout.LayoutParams tiLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        tiLp.setMarginEnd(dp(10));
+        targetContent.addView(targetIconView, tiLp);
+
+        LinearLayout targetTexts = new LinearLayout(this);
+        targetTexts.setOrientation(LinearLayout.VERTICAL);
+        targetNameView = new TextView(this);
+        targetNameView.setTextColor(Color.WHITE);
+        targetNameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        targetNameView.setTypeface(Typeface.DEFAULT_BOLD);
+        targetNameView.setSingleLine(true);
+        targetNameView.setEllipsize(TextUtils.TruncateAt.END);
+        targetTexts.addView(targetNameView);
+
+        targetPkgView = new TextView(this);
+        targetPkgView.setTextColor(Color.parseColor("#64748B"));
+        targetPkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        targetPkgView.setSingleLine(true);
+        targetPkgView.setEllipsize(TextUtils.TruncateAt.END);
+        targetTexts.addView(targetPkgView);
+
+        targetContent.addView(targetTexts, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        targetCard.addView(targetContent, tcLp);
+
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        actionRowLp.bottomMargin = dp(18);
+        cardLp.topMargin = dp(16);
+        leftRail.addView(targetCard, cardLp);
 
-        btnOneClickA11y = createActionButton("一键开启无障碍");
-        btnDebugSettings = createActionButton("开启 / 设置调试模式");
-        btnLaunchNow = createActionButton("▶ 立即测试启动");
+        // 3. System & Settings section label
+        TextView railSectionLabel = new TextView(this);
+        railSectionLabel.setText("系统与设置");
+        railSectionLabel.setTextColor(Color.parseColor("#64748B"));
+        railSectionLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        LinearLayout.LayoutParams rsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rsLp.topMargin = dp(18);
+        rsLp.bottomMargin = dp(8);
+        leftRail.addView(railSectionLabel, rsLp);
 
-        btnOneClickA11y.setOnClickListener(new View.OnClickListener() {
+        // Rail Row: Accessibility
+        LinearLayout rowA11y = createRailStatusRow("无障碍自启", true);
+        a11yDotView = rowA11y.getChildAt(0);
+        a11yStatusText = (TextView) rowA11y.getChildAt(2);
+        rowOneClickA11y = rowA11y;
+        rowA11y.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 onClickOneClickAccessibility();
             }
         });
-        btnDebugSettings.setOnClickListener(new View.OnClickListener() {
+        leftRail.addView(rowA11y, createRailItemLp(8));
+
+        // Rail Row: ADB Debug
+        LinearLayout rowAdb = createRailStatusRow("ADB 调试", true);
+        adbDotView = rowAdb.getChildAt(0);
+        adbStatusText = (TextView) rowAdb.getChildAt(2);
+        rowAdb.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openDeveloperOptions();
             }
         });
-        btnLaunchNow.setOnClickListener(new View.OnClickListener() {
+        leftRail.addView(rowAdb, createRailItemLp(8));
+
+        // Rail Row: Transition Animation
+        LinearLayout rowTransition = createRailStatusRow("开机过渡动画", false);
+        transitionValueText = (TextView) rowTransition.getChildAt(1);
+        rowTransition.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTransitionSettingsDialog();
+            }
+        });
+        leftRail.addView(rowTransition, createRailItemLp(12));
+
+        // Rail Row: Primary Action - Launch Now
+        TextView rowLaunch = new TextView(this);
+        rowLaunch.setText("▶   立即测试启动");
+        rowLaunch.setTextColor(Color.parseColor("#E0F2FE"));
+        rowLaunch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        rowLaunch.setTypeface(Typeface.DEFAULT_BOLD);
+        rowLaunch.setGravity(Gravity.CENTER);
+        rowLaunch.setPadding(dp(14), dp(11), dp(14), dp(11));
+        rowLaunch.setBackground(createFocusCardDrawable("#132A46", "#1D4470", "#38BDF8", 10));
+        rowLaunch.setFocusable(true);
+        rowLaunch.setClickable(true);
+        rowLaunch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (TextUtils.isEmpty(BootReceiver.getTargetPackage(MainActivity.this))) {
                     Toast.makeText(MainActivity.this,
-                            "请先在下方列表选择一个开机直达的桌面或应用", Toast.LENGTH_SHORT).show();
+                            "请先在右侧列表选择一个开机直达的桌面或应用", Toast.LENGTH_SHORT).show();
                     return;
                 }
                 if (!BootReceiver.launchTargetApp(MainActivity.this)) {
@@ -169,37 +274,71 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        leftRail.addView(rowLaunch, createRailItemLp(8));
 
-        LinearLayout.LayoutParams btnLp1 = new LinearLayout.LayoutParams(
+        // Spacer pushes Check Update to bottom of rail
+        View railSpacer = new View(this);
+        leftRail.addView(railSpacer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Rail Footer: Check Update
+        LinearLayout rowUpdate = createRailStatusRow("检查更新", false);
+        TextView updateRight = (TextView) rowUpdate.getChildAt(1);
+        updateRight.setText("v" + AppUpdater.getCurrentVersionName() + " ›");
+        updateRight.setTextColor(Color.parseColor("#94A3B8"));
+        rowUpdate.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showCheckUpdateDialog();
+            }
+        });
+        leftRail.addView(rowUpdate, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        root.addView(leftRail, railLp);
+
+        // ================= RIGHT APP GRID PANE =================
+        LinearLayout rightPane = new LinearLayout(this);
+        rightPane.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout gridHeader = new LinearLayout(this);
+        gridHeader.setOrientation(LinearLayout.HORIZONTAL);
+        gridHeader.setGravity(Gravity.CENTER_VERTICAL);
+        gridHeader.setPadding(dp(2), 0, dp(2), dp(12));
+
+        TextView gridTitle = new TextView(this);
+        gridTitle.setText("选择应用");
+        gridTitle.setTextColor(Color.WHITE);
+        gridTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        gridTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        gridHeader.addView(gridTitle);
+
+        appCountView = new TextView(this);
+        appCountView.setTextColor(Color.parseColor("#64748B"));
+        appCountView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        btnLp1.setMarginEnd(dp(10));
-        LinearLayout.LayoutParams btnLp2 = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        btnLp2.setMarginEnd(dp(10));
-        LinearLayout.LayoutParams btnLp3 = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cntLp.setMarginStart(dp(10));
+        gridHeader.addView(appCountView, cntLp);
 
-        actionRow.addView(btnOneClickA11y, btnLp1);
-        actionRow.addView(btnDebugSettings, btnLp2);
-        actionRow.addView(btnLaunchNow, btnLp3);
-        root.addView(actionRow, actionRowLp);
+        TextView gridHint = new TextView(this);
+        gridHint.setText("方向键选择 · 确认键打开菜单");
+        gridHint.setTextColor(Color.parseColor("#64748B"));
+        gridHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        gridHeader.addView(gridHint);
 
-        // Section label
-        TextView sectionLabel = new TextView(this);
-        sectionLabel.setText("选择应用（遥控器上下选择，按确认键可设为开机直达 / 启动 / 禁用或启用）");
-        sectionLabel.setTextColor(Color.parseColor("#CBD5E1"));
-        sectionLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        sectionLabel.setPadding(0, 0, 0, dp(8));
-        root.addView(sectionLabel);
+        rightPane.addView(gridHeader);
 
-        // App list
-        listView = new ListView(this);
-        listView.setBackgroundColor(Color.TRANSPARENT);
-        listView.setDivider(null);
-        listView.setDividerHeight(dp(8));
-        listView.setSelector(createListFocusOverlay("#2838BDF8", "#38BDF8", 10));
-        listView.setDrawSelectorOnTop(true);
-        root.addView(listView, new LinearLayout.LayoutParams(
+        appGridView = new GridView(this);
+        appGridView.setNumColumns(2);
+        appGridView.setHorizontalSpacing(dp(12));
+        appGridView.setVerticalSpacing(dp(10));
+        appGridView.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        appGridView.setBackgroundColor(Color.TRANSPARENT);
+        appGridView.setSelector(createListFocusOverlay("#2638BDF8", "#38BDF8", 12));
+        appGridView.setDrawSelectorOnTop(true);
+        appGridView.setVerticalScrollBarEnabled(false);
+        rightPane.addView(appGridView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         adapter = new ArrayAdapter<AppEntry>(this, 0, entries) {
@@ -207,85 +346,121 @@ public class MainActivity extends Activity {
             public View getView(int position, View convertView, ViewGroup parent) {
                 RowHolder holder;
                 if (convertView == null) {
-                    LinearLayout row = new LinearLayout(MainActivity.this);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(dp(16), dp(12), dp(16), dp(12));
+                    LinearLayout card = new LinearLayout(MainActivity.this);
+                    card.setOrientation(LinearLayout.HORIZONTAL);
+                    card.setGravity(Gravity.CENTER_VERTICAL);
+                    card.setPadding(dp(14), dp(12), dp(14), dp(12));
 
                     ImageView iconView = new ImageView(MainActivity.this);
                     LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(38), dp(38));
-                    iconLp.setMarginEnd(dp(14));
-                    row.addView(iconView, iconLp);
+                    iconLp.setMarginEnd(dp(12));
+                    card.addView(iconView, iconLp);
 
                     LinearLayout textCol = new LinearLayout(MainActivity.this);
                     textCol.setOrientation(LinearLayout.VERTICAL);
                     TextView labelView = new TextView(MainActivity.this);
                     labelView.setTextColor(Color.WHITE);
-                    labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                    labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
                     labelView.setTypeface(Typeface.DEFAULT_BOLD);
+                    labelView.setSingleLine(true);
+                    labelView.setEllipsize(TextUtils.TruncateAt.END);
                     textCol.addView(labelView);
 
                     TextView pkgView = new TextView(MainActivity.this);
-                    pkgView.setTextColor(Color.parseColor("#94A3B8"));
-                    pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    pkgView.setTextColor(Color.parseColor("#64748B"));
+                    pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                    pkgView.setSingleLine(true);
+                    pkgView.setEllipsize(TextUtils.TruncateAt.END);
                     textCol.addView(pkgView);
 
-                    row.addView(textCol, new LinearLayout.LayoutParams(
+                    card.addView(textCol, new LinearLayout.LayoutParams(
                             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                     TextView tagView = new TextView(MainActivity.this);
-                    tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                    tagView.setPadding(dp(10), dp(4), dp(10), dp(4));
-                    row.addView(tagView);
+                    tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                    tagView.setSingleLine(true);
+                    tagView.setPadding(dp(8), dp(3), dp(8), dp(3));
+                    LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    tagLp.setMarginStart(dp(8));
+                    card.addView(tagView, tagLp);
 
                     holder = new RowHolder(iconView, labelView, pkgView, tagView);
-                    row.setTag(holder);
-                    convertView = row;
+                    card.setTag(holder);
+                    convertView = card;
                 } else {
                     holder = (RowHolder) convertView.getTag();
                 }
 
                 AppEntry item = getItem(position);
                 if (item != null) {
-                    boolean isSelected = item.packageName.equals(
-                            BootReceiver.getTargetPackage(MainActivity.this));
+                    boolean isSelected = !TextUtils.isEmpty(cachedTargetPkg)
+                            && cachedTargetPkg.equals(item.packageName);
                     holder.iconView.setImageDrawable(item.icon);
+                    holder.iconView.setAlpha(item.enabled ? 1.0f : 0.45f);
                     holder.labelView.setText(item.label);
+                    holder.labelView.setTextColor(item.enabled
+                            ? Color.WHITE : Color.parseColor("#94A3B8"));
                     holder.pkgView.setText(item.packageName);
 
+                    int styleState;
                     if (!item.enabled) {
-                        convertView.setBackground(
-                                createRoundedRect("#131B2B", "#1E293B", 10, 1));
-                        holder.tagView.setVisibility(View.VISIBLE);
-                        holder.tagView.setText("已禁用");
-                        holder.tagView.setTextColor(Color.parseColor("#F87171"));
-                        holder.tagView.setBackground(
-                                createRoundedRect("#451A1D", "#EF4444", 6, 1));
+                        styleState = item.isHome ? 1 : 2;
                     } else if (isSelected) {
-                        convertView.setBackground(
-                                createRoundedRect("#162844", "#3B82F6", 10, 1));
-                        holder.tagView.setVisibility(View.VISIBLE);
-                        holder.tagView.setText("★ 当前自启");
-                        holder.tagView.setTextColor(Color.parseColor("#60A5FA"));
-                        holder.tagView.setBackground(
-                                createRoundedRect("#1E3A8A", "#3B82F6", 6, 1));
+                        styleState = 3;
+                    } else if (item.isHome) {
+                        styleState = 4;
                     } else {
-                        convertView.setBackground(
-                                createRoundedRect("#131B2B", "#1E293B", 10, 1));
-                        holder.tagView.setVisibility(View.GONE);
+                        styleState = 5;
+                    }
+
+                    if (holder.styleState != styleState) {
+                        holder.styleState = styleState;
+                        if (styleState == 1 || styleState == 2) {
+                            convertView.setBackground(createRoundedRect(
+                                    "#0E1523", styleState == 1 ? "#4C1D24" : "#1A2538", 12, 1));
+                            holder.tagView.setVisibility(View.VISIBLE);
+                            holder.tagView.setText(styleState == 1 ? "桌面 · 已停用" : "已停用");
+                            holder.tagView.setTextColor(Color.parseColor("#F87171"));
+                            holder.tagView.setBackground(
+                                    createRoundedRect("#3B161B", "#7F1D1D", 6, 1));
+                        } else if (styleState == 3) {
+                            convertView.setBackground(
+                                    createRoundedRect("#132743", "#2B6CB0", 12, 1));
+                            holder.tagView.setVisibility(View.VISIBLE);
+                            holder.tagView.setText("开机目标");
+                            holder.tagView.setTextColor(Color.parseColor("#7DD3FC"));
+                            holder.tagView.setBackground(
+                                    createRoundedRect("#0F2942", "#38BDF8", 6, 1));
+                        } else if (styleState == 4) {
+                            convertView.setBackground(
+                                    createRoundedRect("#101828", "#243052", 12, 1));
+                            holder.tagView.setVisibility(View.VISIBLE);
+                            holder.tagView.setText("桌面");
+                            holder.tagView.setTextColor(Color.parseColor("#A5B4FC"));
+                            holder.tagView.setBackground(
+                                    createRoundedRect("#1E2542", "#6366F1", 6, 1));
+                        } else {
+                            convertView.setBackground(
+                                    createRoundedRect("#101828", "#1C283E", 12, 1));
+                            holder.tagView.setVisibility(View.GONE);
+                        }
                     }
                 }
                 return convertView;
             }
         };
 
-        listView.setAdapter(adapter);
-        listView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+        appGridView.setAdapter(adapter);
+        appGridView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 showAppActionDialog(entries.get(position));
             }
         });
+
+        root.addView(rightPane, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         root.setAlpha(0f);
         frameRoot.addView(root, new FrameLayout.LayoutParams(
@@ -386,7 +561,11 @@ public class MainActivity extends Activity {
                             @Override
                             public void run() {
                                 splashOverlay.setVisibility(View.GONE);
-                                btnOneClickA11y.requestFocus();
+                                if (!entries.isEmpty()) {
+                                    appGridView.requestFocus();
+                                } else {
+                                    rowOneClickA11y.requestFocus();
+                                }
                             }
                         })
                         .start();
@@ -436,62 +615,442 @@ public class MainActivity extends Activity {
         enableViaLocalAdbAsync();
     }
 
+    private LinearLayout createRailStatusRow(String title, boolean withStatusDot) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(11), dp(14), dp(11));
+        row.setBackground(createFocusCardDrawable("#141E30", "#1C3252", "#38BDF8", 10));
+        row.setFocusable(true);
+        row.setClickable(true);
+
+        if (withStatusDot) {
+            View dot = new View(this);
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+            dotLp.setMarginEnd(dp(10));
+            row.addView(dot, dotLp);
+        }
+
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(Color.parseColor("#E2E8F0"));
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        label.setSingleLine(true);
+        row.addView(label, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView value = new TextView(this);
+        value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        value.setSingleLine(true);
+        row.addView(value);
+
+        return row;
+    }
+
+    private LinearLayout.LayoutParams createRailItemLp(int bottomMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(bottomMarginDp);
+        return lp;
+    }
+
+    private void setDotColor(View dot, String hexColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(Color.parseColor(hexColor));
+        dot.setBackground(d);
+    }
+
     private void refreshStatusUi() {
         boolean adbOn = isAdbEnabled();
         boolean a11yOn = isAccessibilityServiceEnabled();
 
-        styleBadge(adbBadgeView,
-                adbOn ? "ADB 调试：已开启" : "ADB 调试：未开启", adbOn);
-        styleBadge(a11yBadgeView,
-                a11yOn ? "无障碍自启：已开启" : "无障碍自启：未开启", a11yOn);
-
-        btnOneClickA11y.setText(a11yOn ? "无障碍服务已开启 ✅" : "一键开启无障碍");
-        btnDebugSettings.setText(adbOn ? "调试模式已开启 ✅" : "开启调试模式");
-
-        String targetPkg = BootReceiver.getTargetPackage(this);
-        if (TextUtils.isEmpty(targetPkg)) {
-            targetSummaryView.setText("当前开机自启目标：未设置（请在下方列表选择第三方桌面或应用）");
+        setDotColor(a11yDotView, a11yOn ? "#4ADE80" : "#FBBF24");
+        if (autoEnableInProgress) {
+            a11yStatusText.setText("连接中...");
+            a11yStatusText.setTextColor(Color.parseColor("#93C5FD"));
         } else {
-            String targetLabel = findLabelForPackage(targetPkg);
-            targetSummaryView.setText("当前开机自启目标：★ " + targetLabel + "  (" + targetPkg + ")");
+            a11yStatusText.setText(a11yOn ? "已开启" : "点击开启 ›");
+            a11yStatusText.setTextColor(Color.parseColor(a11yOn ? "#4ADE80" : "#FBBF24"));
         }
 
+        setDotColor(adbDotView, adbOn ? "#4ADE80" : "#FBBF24");
+        adbStatusText.setText(adbOn ? "已开启" : "去开启 ›");
+        adbStatusText.setTextColor(Color.parseColor(adbOn ? "#4ADE80" : "#FBBF24"));
+
+        boolean animOn = TransitionConfig.isEnabled(this);
+        transitionValueText.setText(animOn
+                ? TransitionConfig.getStyleDisplayName(this) + " ›"
+                : "已关闭 ›");
+        transitionValueText.setTextColor(Color.parseColor(animOn ? "#93C5FD" : "#64748B"));
+
+        String targetPkg = BootReceiver.getTargetPackage(this);
+        cachedTargetPkg = targetPkg != null ? targetPkg : "";
+        if (TextUtils.isEmpty(targetPkg)) {
+            targetCardView.setBackground(createRoundedRect("#131C2D", "#1E293B", 12, 1));
+            targetIconView.setVisibility(View.GONE);
+            targetNameView.setText("未设置目标应用");
+            targetNameView.setTextColor(Color.parseColor("#94A3B8"));
+            targetPkgView.setText("在右侧选择第三方桌面或应用");
+        } else {
+            AppEntry targetEntry = findEntryForPackage(targetPkg);
+            targetCardView.setBackground(createRoundedRect("#132743", "#2B6CB0", 12, 1));
+            if (targetEntry != null && targetEntry.icon != null) {
+                targetIconView.setVisibility(View.VISIBLE);
+                targetIconView.setImageDrawable(targetEntry.icon);
+            } else {
+                targetIconView.setVisibility(View.GONE);
+            }
+            targetNameView.setText(targetEntry != null ? targetEntry.label : targetPkg);
+            targetNameView.setTextColor(Color.WHITE);
+            targetPkgView.setText(targetPkg);
+        }
+
+        sortEntries();
+        appCountView.setText("共 " + entries.size() + " 个");
         adapter.notifyDataSetChanged();
     }
 
-    private void loadLaunchableApps() {
-        entries.clear();
-        PackageManager pm = getPackageManager();
-        Map<String, AppEntry> found = new LinkedHashMap<>();
-
-        Intent[] queries = new Intent[]{
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        };
-
-        for (Intent query : queries) {
-            List<ResolveInfo> list = pm.queryIntentActivities(
-                    query, PackageManager.MATCH_DISABLED_COMPONENTS);
-            for (ResolveInfo info : list) {
-                if (info.activityInfo == null) continue;
-                String pkg = info.activityInfo.packageName;
-                if (getPackageName().equals(pkg) || found.containsKey(pkg)) continue;
-                String label = info.loadLabel(pm).toString();
-                Drawable icon = info.loadIcon(pm);
-                boolean appEnabled = info.activityInfo.applicationInfo.enabled;
-                found.put(pkg, new AppEntry(label, pkg, icon, appEnabled));
+    private AppEntry findEntryForPackage(String pkg) {
+        for (AppEntry entry : entries) {
+            if (pkg.equals(entry.packageName)) {
+                return entry;
             }
         }
+        return null;
+    }
 
-        List<AppEntry> sorted = new ArrayList<>(found.values());
+    private void sortEntries() {
+        final String targetPkg = BootReceiver.getTargetPackage(this);
         final Collator collator = Collator.getInstance(Locale.getDefault());
-        Collections.sort(sorted, new Comparator<AppEntry>() {
+        Collections.sort(entries, new Comparator<AppEntry>() {
             @Override
             public int compare(AppEntry a, AppEntry b) {
+                boolean aTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(a.packageName);
+                boolean bTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(b.packageName);
+                if (aTarget != bTarget) return aTarget ? -1 : 1;
+                if (a.enabled != b.enabled) return a.enabled ? -1 : 1;
+                if (a.isHome != b.isHome) return a.isHome ? -1 : 1;
                 return collator.compare(a.label, b.label);
             }
         });
-        entries.addAll(sorted);
+    }
+
+    private void loadLaunchableApps() {
+        final int seq = ++appsLoadSeq;
+        final String targetPkg = BootReceiver.getTargetPackage(this);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                PackageManager pm = getPackageManager();
+                Set<String> homePackages = new HashSet<>();
+                List<ResolveInfo> homeList = pm.queryIntentActivities(
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                        PackageManager.MATCH_DISABLED_COMPONENTS);
+                for (ResolveInfo info : homeList) {
+                    if (info.activityInfo != null) {
+                        homePackages.add(info.activityInfo.packageName);
+                    }
+                }
+
+                Map<String, AppEntry> found = new LinkedHashMap<>();
+                Intent[] queries = new Intent[]{
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                };
+
+                for (Intent query : queries) {
+                    List<ResolveInfo> list = pm.queryIntentActivities(
+                            query, PackageManager.MATCH_DISABLED_COMPONENTS);
+                    for (ResolveInfo info : list) {
+                        if (info.activityInfo == null) continue;
+                        String pkg = info.activityInfo.packageName;
+                        if (getPackageName().equals(pkg) || found.containsKey(pkg)) continue;
+                        String label = info.loadLabel(pm).toString();
+                        Drawable icon = info.loadIcon(pm);
+                        boolean appEnabled = info.activityInfo.applicationInfo.enabled;
+                        found.put(pkg, new AppEntry(label, pkg, icon, appEnabled, homePackages.contains(pkg)));
+                    }
+                }
+
+                final List<AppEntry> sorted = new ArrayList<>(found.values());
+                final Collator collator = Collator.getInstance(Locale.getDefault());
+                Collections.sort(sorted, new Comparator<AppEntry>() {
+                    @Override
+                    public int compare(AppEntry a, AppEntry b) {
+                        boolean aTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(a.packageName);
+                        boolean bTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(b.packageName);
+                        if (aTarget != bTarget) return aTarget ? -1 : 1;
+                        if (a.enabled != b.enabled) return a.enabled ? -1 : 1;
+                        if (a.isHome != b.isHome) return a.isHome ? -1 : 1;
+                        return collator.compare(a.label, b.label);
+                    }
+                });
+
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (seq != appsLoadSeq || isFinishing()) return;
+                        entries.clear();
+                        entries.addAll(sorted);
+                        refreshStatusUi();
+                    }
+                });
+            }
+        }, "tvboot-load-apps").start();
+    }
+
+    private void showTransitionSettingsDialog() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(createRoundedRect("#111A2E", "#2A3A58", 16, 1));
+        card.setPadding(dp(24), dp(20), dp(24), dp(20));
+
+        TextView title = new TextView(this);
+        title.setText("开机过渡动画设置");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        final TextView desc = new TextView(this);
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        descLp.topMargin = dp(4);
+        descLp.bottomMargin = dp(14);
+        card.addView(desc, descLp);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        // 1. Focusable Switch row (toggled via D-pad center/click, updated in-place)
+        final LinearLayout switchRow = new LinearLayout(this);
+        switchRow.setOrientation(LinearLayout.HORIZONTAL);
+        switchRow.setGravity(Gravity.CENTER_VERTICAL);
+        switchRow.setFocusable(true);
+        switchRow.setClickable(true);
+        switchRow.setPadding(dp(18), dp(12), dp(18), dp(12));
+        switchRow.setBackground(createFocusCardDrawable("#182235", "#24344D", "#38BDF8", 10));
+
+        final TextView switchLabel = new TextView(this);
+        switchLabel.setText("启用开机过渡动画");
+        switchLabel.setTextColor(Color.WHITE);
+        switchLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        switchLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        switchRow.addView(switchLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final Switch toggleSwitch = new Switch(this);
+        toggleSwitch.setFocusable(false);
+        toggleSwitch.setClickable(false);
+        switchRow.addView(toggleSwitch);
+        list.addView(switchRow, createDialogBtnParams());
+
+        // 2. Options container (shown/hidden in-place without recreating dialog)
+        final LinearLayout optionsContainer = new LinearLayout(this);
+        optionsContainer.setOrientation(LinearLayout.VERTICAL);
+
+        final String[][] presets = new String[][]{
+                {TransitionConfig.STYLE_ORBITAL_GLOW, "✨ 流光星环"},
+                {TransitionConfig.STYLE_AURORA_WAVE, "🌌 极光律动"},
+                {TransitionConfig.STYLE_SOUND_BARS, "🎵 律动声波"},
+                {TransitionConfig.STYLE_RIPPLE_RINGS, "◎ 静谧涟漪"},
+                {TransitionConfig.STYLE_INFINITY_GLOW, "∞ 无极流光"},
+                {TransitionConfig.STYLE_MINIMAL_PULSE, "💫 极简呼吸"}
+        };
+        final Button[] presetButtons = new Button[presets.length];
+        final Button btnEditText = createDialogButton("");
+
+        final Runnable updateDialogUi = new Runnable() {
+            @Override
+            public void run() {
+                boolean enabled = TransitionConfig.isEnabled(MainActivity.this);
+                String currentStyle = TransitionConfig.getStyle(MainActivity.this);
+                String labelText = TransitionConfig.getLabelText(MainActivity.this);
+
+                toggleSwitch.setChecked(enabled);
+                desc.setText(enabled
+                        ? "当前状态：已开启 · 效果：" + TransitionConfig.getStyleLabel(currentStyle)
+                        : "当前状态：已关闭 · 冷启动将不显示过渡动画（按返回键退出）");
+                desc.setTextColor(enabled ? Color.parseColor("#86EFAC") : Color.parseColor("#FCA5A5"));
+                optionsContainer.setVisibility(enabled ? View.VISIBLE : View.GONE);
+
+                for (int i = 0; i < presets.length; i++) {
+                    boolean selected = presets[i][0].equals(currentStyle);
+                    presetButtons[i].setText((selected ? "✓ " : "    ") + presets[i][1]
+                            + (selected ? "（当前）" : ""));
+                    presetButtons[i].setTextColor(selected ? Color.parseColor("#38BDF8") : Color.WHITE);
+                }
+
+                String displayLabel = TextUtils.isEmpty(labelText) ? "（不显示文字）" : labelText;
+                btnEditText.setText("✎ 启动提示文字：" + displayLabel);
+            }
+        };
+
+        switchRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean next = !TransitionConfig.isEnabled(MainActivity.this);
+                TransitionConfig.setEnabled(MainActivity.this, next);
+                refreshStatusUi();
+                updateDialogUi.run();
+            }
+        });
+
+        for (int i = 0; i < presets.length; i++) {
+            final String styleKey = presets[i][0];
+            Button btnPreset = createDialogButton("");
+            btnPreset.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    TransitionConfig.setStyle(MainActivity.this, styleKey);
+                    refreshStatusUi();
+                    updateDialogUi.run();
+                }
+            });
+            presetButtons[i] = btnPreset;
+            optionsContainer.addView(btnPreset, createDialogBtnParams());
+        }
+
+        btnEditText.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showEditTransitionTextDialog(updateDialogUi);
+            }
+        });
+        optionsContainer.addView(btnEditText, createDialogBtnParams());
+
+        // Keep dialog open when launching preview so Back returns straight to this settings dialog
+        Button btnPreview = createDialogButton("▶ 立即预览当前过渡效果");
+        btnPreview.setTextColor(Color.parseColor("#4ADE80"));
+        btnPreview.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, TransitionPreviewActivity.class));
+            }
+        });
+        optionsContainer.addView(btnPreview, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        list.addView(optionsContainer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        updateDialogUi.run();
+
+        scroll.addView(list);
+        card.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        dialog.setContentView(card);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(dp(480), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+        switchRow.post(new Runnable() {
+            @Override
+            public void run() {
+                switchRow.requestFocus();
+            }
+        });
+    }
+
+    private void showEditTransitionTextDialog(final Runnable onUpdated) {
+        final Dialog editDialog = new Dialog(this);
+        editDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(createRoundedRect("#111A2E", "#2A3A58", 16, 1));
+        card.setPadding(dp(24), dp(20), dp(24), dp(20));
+
+        TextView title = new TextView(this);
+        title.setText("设置启动提示文字");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView hint = new TextView(this);
+        hint.setText("留空则仅显示纯动画，默认文字为「" + TransitionConfig.DEFAULT_LABEL_TEXT + "」");
+        hint.setTextColor(Color.parseColor("#94A3B8"));
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintLp.topMargin = dp(4);
+        hintLp.bottomMargin = dp(12);
+        card.addView(hint, hintLp);
+
+        final EditText input = new EditText(this);
+        input.setText(TransitionConfig.getLabelText(this));
+        input.setSelection(input.getText().length());
+        input.setSingleLine(true);
+        input.setTextColor(Color.WHITE);
+        input.setHint(TransitionConfig.DEFAULT_LABEL_TEXT);
+        input.setHintTextColor(Color.parseColor("#64748B"));
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        input.setBackground(createRoundedRect("#0B1220", "#38BDF8", 10, 1));
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputLp.bottomMargin = dp(14);
+        card.addView(input, inputLp);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button btnSave = createActionButton("保存");
+        btnSave.setTextColor(Color.parseColor("#4ADE80"));
+        btnSave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                TransitionConfig.setLabelText(MainActivity.this, input.getText().toString());
+                if (onUpdated != null) {
+                    onUpdated.run();
+                }
+                editDialog.dismiss();
+            }
+        });
+
+        Button btnReset = createActionButton("恢复默认");
+        btnReset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                TransitionConfig.setLabelText(MainActivity.this, TransitionConfig.DEFAULT_LABEL_TEXT);
+                if (onUpdated != null) {
+                    onUpdated.run();
+                }
+                editDialog.dismiss();
+            }
+        });
+
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(dp(10));
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        btnRow.addView(btnSave, lp1);
+        btnRow.addView(btnReset, lp2);
+        card.addView(btnRow);
+
+        editDialog.setContentView(card);
+        if (editDialog.getWindow() != null) {
+            editDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            editDialog.getWindow().setLayout(dp(440), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        editDialog.show();
+        input.post(new Runnable() {
+            @Override
+            public void run() {
+                input.requestFocus();
+            }
+        });
     }
 
     private void showAppActionDialog(final AppEntry item) {
@@ -525,7 +1084,7 @@ public class MainActivity extends Activity {
         infoCol.addView(nameView);
 
         TextView pkgView = new TextView(this);
-        pkgView.setText(item.packageName);
+        pkgView.setText(item.isHome ? (item.packageName + "  ·  桌面应用") : item.packageName);
         pkgView.setTextColor(Color.parseColor("#94A3B8"));
         pkgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         infoCol.addView(pkgView);
@@ -541,11 +1100,19 @@ public class MainActivity extends Activity {
         divLp.bottomMargin = dp(16);
         card.addView(divider, divLp);
 
+        LinearLayout.LayoutParams lastBtnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+
         if (item.enabled) {
             final boolean isCurrentTarget = item.packageName.equals(
                     BootReceiver.getTargetPackage(this));
-            Button btnSetTarget = createDialogButton(
-                    isCurrentTarget ? "取消开机直达" : "★ 设为开机直达目标");
+            String setTargetLabel = isCurrentTarget
+                    ? "取消开机直达"
+                    : (item.isHome ? "设为开机直达目标（同步主页键）" : "设为开机直达目标");
+            Button btnSetTarget = createDialogButton(setTargetLabel);
+            if (!isCurrentTarget) {
+                btnSetTarget.setTextColor(Color.parseColor("#7DD3FC"));
+            }
             btnSetTarget.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -567,7 +1134,7 @@ public class MainActivity extends Activity {
             });
             card.addView(btnSetTarget, createDialogBtnParams());
 
-            Button btnLaunch = createDialogButton("▶ 立即启动该应用");
+            Button btnLaunch = createDialogButton("立即启动该应用");
             btnLaunch.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -581,7 +1148,7 @@ public class MainActivity extends Activity {
             card.addView(btnLaunch, createDialogBtnParams());
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Button btnAllowRestricted = createDialogButton("🔓 允许受限设置（无障碍/按键）");
+                Button btnAllowRestricted = createDialogButton("允许受限设置（无障碍/按键）");
                 btnAllowRestricted.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -592,17 +1159,23 @@ public class MainActivity extends Activity {
                 card.addView(btnAllowRestricted, createDialogBtnParams());
             }
 
-            Button btnDisable = createDialogButton("禁用该应用");
+            Button btnDisable = createDialogButton(item.isHome ? "停用该桌面应用" : "停用该应用");
+            btnDisable.setTextColor(Color.parseColor(item.isHome ? "#FCA5A5" : "#CBD5E1"));
             btnDisable.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     dialog.dismiss();
-                    toggleAppEnabledViaAdb(item);
+                    if (item.isHome) {
+                        showDisableHomeConfirmDialog(item);
+                    } else {
+                        toggleAppEnabledViaAdb(item);
+                    }
                 }
             });
-            card.addView(btnDisable, createDialogBtnParams());
+            card.addView(btnDisable, lastBtnLp);
         } else {
             Button btnEnable = createDialogButton("启用该应用");
+            btnEnable.setTextColor(Color.parseColor("#4ADE80"));
             btnEnable.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -610,27 +1183,83 @@ public class MainActivity extends Activity {
                     toggleAppEnabledViaAdb(item);
                 }
             });
-            card.addView(btnEnable, createDialogBtnParams());
+            card.addView(btnEnable, lastBtnLp);
         }
-
-        Button btnCancel = createDialogButton("取消");
-        btnCancel.setTextColor(Color.parseColor("#94A3B8"));
-        btnCancel.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-            }
-        });
-        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        card.addView(btnCancel, cancelLp);
 
         dialog.setContentView(card);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            dialog.getWindow().setLayout(dp(400), ViewGroup.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setLayout(dp(420), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dialog.show();
+    }
+
+    private void showDisableHomeConfirmDialog(final AppEntry item) {
+        final Dialog confirmDialog = new Dialog(this);
+        confirmDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(createRoundedRect("#111A2B", "#7F1D1D", 14, 1));
+        card.setPadding(dp(24), dp(22), dp(24), dp(20));
+
+        TextView title = new TextView(this);
+        title.setText("确认停用桌面应用？");
+        title.setTextColor(Color.parseColor("#FCA5A5"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(title);
+
+        TextView msg = new TextView(this);
+        msg.setText("「" + item.label + "」属于桌面类应用（Launcher）。\n\n"
+                + "停用后可能导致系统缺少默认桌面，或在卸载其他第三方桌面后无法回到主界面。"
+                + "请确认电视上至少保留一个可正常使用的桌面后再继续。");
+        msg.setTextColor(Color.parseColor("#CBD5E1"));
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        msg.setLineSpacing(dp(3), 1.0f);
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        msgLp.topMargin = dp(12);
+        msgLp.bottomMargin = dp(18);
+        card.addView(msg, msgLp);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button btnCancel = createActionButton("取消");
+        btnCancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmDialog.dismiss();
+            }
+        });
+
+        Button btnConfirm = createActionButton("仍然停用");
+        btnConfirm.setTextColor(Color.parseColor("#F87171"));
+        btnConfirm.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmDialog.dismiss();
+                toggleAppEnabledViaAdb(item);
+            }
+        });
+
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.setMarginEnd(dp(10));
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        btnRow.addView(btnCancel, lp1);
+        btnRow.addView(btnConfirm, lp2);
+        card.addView(btnRow);
+
+        confirmDialog.setContentView(card);
+        if (confirmDialog.getWindow() != null) {
+            confirmDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            confirmDialog.getWindow().setLayout(dp(460), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        confirmDialog.show();
+        btnCancel.requestFocus();
     }
 
     private Button createDialogButton(String text) {
@@ -708,7 +1337,7 @@ public class MainActivity extends Activity {
             return;
         }
         final boolean targetEnable = !item.enabled;
-        final String actionName = targetEnable ? "启用" : "禁用";
+        final String actionName = targetEnable ? "启用" : "停用";
         Toast.makeText(this, "正在通过本机 ADB " + actionName + " " + item.label + "...",
                 Toast.LENGTH_SHORT).show();
 
@@ -770,7 +1399,7 @@ public class MainActivity extends Activity {
 
     private void enableViaLocalAdbAsync() {
         autoEnableInProgress = true;
-        btnOneClickA11y.setText("正在连接本机 ADB...");
+        refreshStatusUi();
         Toast.makeText(this,
                 "正在尝试通过本机 ADB 开启无障碍，若弹出授权框请点击允许",
                 Toast.LENGTH_LONG).show();
@@ -903,6 +1532,350 @@ public class MainActivity extends Activity {
         return sld;
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleInstallCommitIntent(intent);
+    }
+
+    private void handleInstallCommitIntent(Intent intent) {
+        if (intent == null || !AppUpdater.ACTION_INSTALL_COMMIT.equals(intent.getAction())) {
+            return;
+        }
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                try {
+                    startActivity(confirm);
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed to launch install confirmation", e);
+                    Toast.makeText(this, "无法调起系统安装界面：" + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+        } else if (status == PackageInstaller.STATUS_SUCCESS) {
+            Toast.makeText(this, "更新安装成功", Toast.LENGTH_SHORT).show();
+        } else if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+            String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            Log.w(TAG, "Install commit failed status=" + status + " msg=" + msg);
+            Toast.makeText(this, "安装未完成：" + (TextUtils.isEmpty(msg) ? ("错误码 " + status) : msg),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showCheckUpdateDialog() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setBackground(createRoundedRect("#111827", "#26334D", 16, 1));
+        container.setPadding(dp(26), dp(22), dp(26), dp(22));
+
+        TextView titleView = new TextView(this);
+        titleView.setText("检查更新");
+        titleView.setTextColor(Color.WHITE);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        container.addView(titleView);
+
+        TextView currentVerView = new TextView(this);
+        currentVerView.setText("当前版本：v" + AppUpdater.getCurrentVersionName());
+        currentVerView.setTextColor(Color.parseColor("#94A3B8"));
+        currentVerView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        currentVerView.setPadding(0, dp(4), 0, dp(14));
+        container.addView(currentVerView);
+
+        final TextView statusView = new TextView(this);
+        statusView.setText("正在连接 GitHub 检查最新版本...");
+        statusView.setTextColor(Color.parseColor("#E2E8F0"));
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        container.addView(statusView);
+
+        final ScrollView notesScroll = new ScrollView(this);
+        notesScroll.setVisibility(View.GONE);
+        notesScroll.setBackground(createRoundedRect("#0B1220", "#1E293B", 10, 1));
+        notesScroll.setPadding(dp(14), dp(10), dp(14), dp(10));
+        final TextView notesView = new TextView(this);
+        notesView.setTextColor(Color.parseColor("#CBD5E1"));
+        notesView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        notesView.setLineSpacing(dp(3), 1.0f);
+        notesScroll.addView(notesView);
+        LinearLayout.LayoutParams notesLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(140));
+        notesLp.topMargin = dp(12);
+        container.addView(notesScroll, notesLp);
+
+        final ProgressBar progressBar = new ProgressBar(
+                this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setProgress(0);
+        progressBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(8));
+        pbLp.topMargin = dp(14);
+        container.addView(progressBar, pbLp);
+
+        final TextView progressText = new TextView(this);
+        progressText.setTextColor(Color.parseColor("#93C5FD"));
+        progressText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        progressText.setVisibility(View.GONE);
+        progressText.setPadding(0, dp(6), 0, 0);
+        container.addView(progressText);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams btnRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btnRowLp.topMargin = dp(18);
+
+        final Button primaryBtn = createActionButton("立即下载并安装");
+        primaryBtn.setVisibility(View.GONE);
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        pLp.setMarginEnd(dp(10));
+        btnRow.addView(primaryBtn, pLp);
+
+        final Button closeBtn = createActionButton("关闭");
+        closeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        btnRow.addView(closeBtn, cLp);
+        container.addView(btnRow, btnRowLp);
+
+        dialog.setContentView(container);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(dp(500), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+        closeBtn.requestFocus();
+
+        final Runnable runCheck = new Runnable() {
+            @Override
+            public void run() {
+                statusView.setText("正在连接 GitHub 检查最新版本...");
+                statusView.setTextColor(Color.parseColor("#E2E8F0"));
+                notesScroll.setVisibility(View.GONE);
+                primaryBtn.setVisibility(View.GONE);
+                progressBar.setVisibility(View.GONE);
+                progressText.setVisibility(View.GONE);
+
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            final AppUpdater.ReleaseInfo info = AppUpdater.fetchLatestRelease();
+                            final boolean hasUpdate = AppUpdater.isNewerVersion(
+                                    info.versionName, AppUpdater.getCurrentVersionName());
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!dialog.isShowing()) return;
+                                    if (hasUpdate) {
+                                        statusView.setText("发现新版本：" + info.tagName);
+                                        statusView.setTextColor(Color.parseColor("#38BDF8"));
+                                        if (!TextUtils.isEmpty(info.releaseNotes)) {
+                                            notesView.setText(info.releaseNotes);
+                                            notesScroll.setVisibility(View.VISIBLE);
+                                        }
+                                        if (!TextUtils.isEmpty(info.apkUrl)) {
+                                            primaryBtn.setText("立即下载并安装");
+                                            primaryBtn.setEnabled(true);
+                                            primaryBtn.setVisibility(View.VISIBLE);
+                                            primaryBtn.setOnClickListener(new View.OnClickListener() {
+                                                @Override
+                                                public void onClick(View v) {
+                                                    startUpdateDownloadAndInstall(
+                                                            dialog, info, statusView,
+                                                            progressBar, progressText, primaryBtn);
+                                                }
+                                            });
+                                            primaryBtn.requestFocus();
+                                        }
+                                    } else {
+                                        statusView.setText("当前已是最新版本（最新：" + info.tagName + "）");
+                                        statusView.setTextColor(Color.parseColor("#4ADE80"));
+                                        closeBtn.requestFocus();
+                                    }
+                                }
+                            });
+                        } catch (final Exception e) {
+                            Log.w(TAG, "Check update failed", e);
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!dialog.isShowing()) return;
+                                    statusView.setText("检查更新失败：" + e.getMessage()
+                                            + "\n请确认电视网络可访问 GitHub。");
+                                    statusView.setTextColor(Color.parseColor("#FBBF24"));
+                                    primaryBtn.setText("重试");
+                                    primaryBtn.setEnabled(true);
+                                    primaryBtn.setVisibility(View.VISIBLE);
+                                    primaryBtn.setOnClickListener(new View.OnClickListener() {
+                                        @Override
+                                        public void onClick(View v) {
+                                            showCheckUpdateDialog();
+                                            dialog.dismiss();
+                                        }
+                                    });
+                                    primaryBtn.requestFocus();
+                                }
+                            });
+                        }
+                    }
+                }, "tvboot-check-update").start();
+            }
+        };
+        runCheck.run();
+    }
+
+    private void startUpdateDownloadAndInstall(
+            final Dialog dialog,
+            final AppUpdater.ReleaseInfo info,
+            final TextView statusView,
+            final ProgressBar progressBar,
+            final TextView progressText,
+            final Button primaryBtn) {
+        primaryBtn.setEnabled(false);
+        primaryBtn.setText("正在下载...");
+        statusView.setText("正在下载 " + info.tagName + " ...");
+        statusView.setTextColor(Color.parseColor("#93C5FD"));
+        progressBar.setVisibility(View.VISIBLE);
+        progressBar.setIndeterminate(info.apkSize <= 0);
+        progressBar.setProgress(0);
+        progressText.setVisibility(View.VISIBLE);
+        progressText.setText("准备下载...");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    // On Android 8+, ensure unknown-sources install permission is granted.
+                    // If local ADB is available, grant it silently so TV users don't get stuck.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            && !getPackageManager().canRequestPackageInstalls()) {
+                        if (isAdbEnabled()) {
+                            LocalAdbClient adb = null;
+                            try {
+                                adb = new LocalAdbClient(MainActivity.this);
+                                adb.connect("127.0.0.1", LOCAL_ADB_PORT, 8000);
+                                adb.runShell("appops set " + getPackageName()
+                                        + " REQUEST_INSTALL_PACKAGES allow");
+                            } catch (Exception ignored) {
+                            } finally {
+                                if (adb != null) {
+                                    adb.close();
+                                }
+                            }
+                        }
+                    }
+
+                    final File apkFile = AppUpdater.downloadApk(
+                            MainActivity.this, info.apkUrl, info.apkSize,
+                            new AppUpdater.ProgressListener() {
+                                @Override
+                                public void onProgress(final long downloaded, final long total) {
+                                    runOnUiThread(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (!dialog.isShowing()) return;
+                                            if (total > 0) {
+                                                int pct = (int) Math.min(100, (downloaded * 100L) / total);
+                                                progressBar.setIndeterminate(false);
+                                                progressBar.setProgress(pct);
+                                                progressText.setText(String.format(Locale.US,
+                                                        "已下载 %d%%（%.2f / %.2f MB）",
+                                                        pct,
+                                                        downloaded / 1048576.0,
+                                                        total / 1048576.0));
+                                            } else {
+                                                progressBar.setIndeterminate(true);
+                                                progressText.setText(String.format(Locale.US,
+                                                        "已下载 %.2f MB",
+                                                        downloaded / 1048576.0));
+                                            }
+                                        }
+                                    });
+                                }
+                            });
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            && !getPackageManager().canRequestPackageInstalls()) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!dialog.isShowing()) return;
+                                statusView.setText("安装包已下载，请先允许本应用「安装未知应用」后重试。");
+                                statusView.setTextColor(Color.parseColor("#FBBF24"));
+                                primaryBtn.setEnabled(true);
+                                primaryBtn.setText("前往授权并安装");
+                                primaryBtn.setOnClickListener(new View.OnClickListener() {
+                                    @Override
+                                    public void onClick(View v) {
+                                        try {
+                                            Intent permIntent = new Intent(
+                                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                                    Uri.parse("package:" + getPackageName()));
+                                            startActivity(permIntent);
+                                        } catch (Exception ex) {
+                                            Toast.makeText(MainActivity.this,
+                                                    "无法打开授权页，请在系统设置中允许安装未知应用",
+                                                    Toast.LENGTH_LONG).show();
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                        return;
+                    }
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (dialog.isShowing()) {
+                                statusView.setText("下载完成，正在调起系统安装...");
+                                progressBar.setIndeterminate(true);
+                            }
+                        }
+                    });
+
+                    AppUpdater.installApkWithPackageInstaller(MainActivity.this, apkFile);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (dialog.isShowing()) {
+                                dialog.dismiss();
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    Log.e(TAG, "Update download/install failed", e);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!dialog.isShowing()) return;
+                            statusView.setText("更新失败：" + e.getMessage());
+                            statusView.setTextColor(Color.parseColor("#F87171"));
+                            progressBar.setVisibility(View.GONE);
+                            primaryBtn.setEnabled(true);
+                            primaryBtn.setText("重试下载");
+                        }
+                    });
+                }
+            }
+        }, "tvboot-download-update").start();
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -912,6 +1885,7 @@ public class MainActivity extends Activity {
         final TextView labelView;
         final TextView pkgView;
         final TextView tagView;
+        int styleState = 0;
 
         RowHolder(ImageView iconView, TextView labelView, TextView pkgView, TextView tagView) {
             this.iconView = iconView;
@@ -926,12 +1900,14 @@ public class MainActivity extends Activity {
         final String packageName;
         final Drawable icon;
         final boolean enabled;
+        final boolean isHome;
 
-        AppEntry(String label, String packageName, Drawable icon, boolean enabled) {
+        AppEntry(String label, String packageName, Drawable icon, boolean enabled, boolean isHome) {
             this.label = label;
             this.packageName = packageName;
             this.icon = icon;
             this.enabled = enabled;
+            this.isHome = isHome;
         }
     }
 }

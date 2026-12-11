@@ -77,19 +77,22 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     /**
-     * Enables DirectBootHomeActivity only when a boot target package is configured,
-     * so installing the app or clearing the target never hijacks HOME/boot.
+     * Enables DirectBootHomeActivity only when a boot target package is configured
+     * AND transition animation is enabled, so installing the app, clearing the target,
+     * or turning off transition animation never hijacks HOME/boot.
      */
     public static void syncDirectBootHomeComponent(Context context, String targetPackage) {
         try {
             ComponentName component = new ComponentName(context, DirectBootHomeActivity.class);
-            int desiredState = TextUtils.isEmpty(targetPackage)
-                    ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+            boolean shouldEnable = !TextUtils.isEmpty(targetPackage)
+                    && TransitionConfig.isEnabled(context);
+            int desiredState = shouldEnable
+                    ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
             PackageManager pm = context.getPackageManager();
             if (pm.getComponentEnabledSetting(component) != desiredState) {
                 pm.setComponentEnabledSetting(component, desiredState, PackageManager.DONT_KILL_APP);
-                Log.i(TAG, "Set DirectBootHomeActivity enabled=" + !TextUtils.isEmpty(targetPackage));
+                Log.i(TAG, "Set DirectBootHomeActivity enabled=" + shouldEnable);
             }
         } catch (Exception e) {
             Log.w(TAG, "Failed to update DirectBootHomeActivity state: " + e.getMessage());
