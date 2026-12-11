@@ -48,6 +48,7 @@
         <activity
             android:name=".DirectBootHomeActivity"
             android:directBootAware="true"
+            android:enabled="false"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"

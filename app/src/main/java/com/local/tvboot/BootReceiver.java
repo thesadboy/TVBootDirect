@@ -1,6 +1,7 @@
 package com.local.tvboot;
 
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -67,10 +68,32 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     public static void setTargetPackage(Context context, String packageName) {
+        String normalized = packageName != null ? packageName.trim() : "";
         getPrefs(context)
                 .edit()
-                .putString(KEY_TARGET_PACKAGE, packageName)
+                .putString(KEY_TARGET_PACKAGE, normalized)
                 .apply();
+        syncDirectBootHomeComponent(context, normalized);
+    }
+
+    /**
+     * Enables DirectBootHomeActivity only when a boot target package is configured,
+     * so installing the app or clearing the target never hijacks HOME/boot.
+     */
+    public static void syncDirectBootHomeComponent(Context context, String targetPackage) {
+        try {
+            ComponentName component = new ComponentName(context, DirectBootHomeActivity.class);
+            int desiredState = TextUtils.isEmpty(targetPackage)
+                    ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    : PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+            PackageManager pm = context.getPackageManager();
+            if (pm.getComponentEnabledSetting(component) != desiredState) {
+                pm.setComponentEnabledSetting(component, desiredState, PackageManager.DONT_KILL_APP);
+                Log.i(TAG, "Set DirectBootHomeActivity enabled=" + !TextUtils.isEmpty(targetPackage));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to update DirectBootHomeActivity state: " + e.getMessage());
+        }
     }
 
     public static boolean isAccessibilityDesired(Context context) {

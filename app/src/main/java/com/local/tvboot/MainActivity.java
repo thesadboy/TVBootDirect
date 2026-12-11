@@ -397,6 +397,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        BootReceiver.syncDirectBootHomeComponent(this, BootReceiver.getTargetPackage(this));
         loadLaunchableApps();
         refreshStatusUi();
         if (isAccessibilityServiceEnabled()) {
