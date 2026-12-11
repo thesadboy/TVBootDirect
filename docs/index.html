@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>开机直达 · 海信电视第三方桌面开机助手</title>
+  <meta name="description" content="极简、零第三方依赖的原生 Android TV 开机直达工具，专为海信 VIDAA 电视（Android 11 / 14）第三方桌面打造，支持冷启动、待机唤醒与主页键直达。" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <style>
+    :root {
+      --bg: #F7F7F4;
+      --surface: #FFFFFF;
+      --surface-soft: #F0F0EC;
+      --ink: #161614;
+      --ink-2: #575752;
+      --ink-3: #86867E;
+      --line: rgba(22, 22, 20, 0.09);
+      --line-strong: rgba(22, 22, 20, 0.16);
+      --accent: #0B69A3;
+      --accent-soft: #EBF5FB;
+      --radius: 14px;
+      --max: 1080px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.65;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .wrap {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(247, 247, 244, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .brand span.pkg {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-3);
+      margin-left: 2px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--ink-2);
+    }
+
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-gh {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 500;
+      transition: border-color .15s, background .15s;
+    }
+
+    .nav-gh:hover {
+      border-color: var(--ink);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 64px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 52px;
+      align-items: center;
+    }
+
+    .meta-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      margin-bottom: 20px;
+    }
+
+    .ver-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--ink);
+    }
+
+    .ver-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #16A34A;
+    }
+
+    h1 {
+      font-size: clamp(34px, 4.4vw, 48px);
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+
+    .lead {
+      font-size: 16px;
+      color: var(--ink-2);
+      max-width: 480px;
+      margin-bottom: 30px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 10px;
+      background: var(--ink);
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 500;
+      transition: transform .12s, background .15s;
+    }
+
+    .btn-primary:hover {
+      background: #2C2C29;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 500;
+      transition: border-color .15s;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--ink);
+    }
+
+    .hero-note {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    /* Interactive TV Stage */
+    .tv-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .tv-frame {
+      width: 100%;
+      aspect-ratio: 16 / 9.4;
+      background: #0B0E17;
+      border-radius: 14px;
+      padding: 9px;
+      box-shadow:
+        0 24px 54px -20px rgba(15, 23, 42, 0.28),
+        0 2px 6px rgba(15, 23, 42, 0.08),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      position: relative;
+    }
+
+    .tv-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+      background: #080C15;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .tv-screen canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .tv-stand {
+      width: 120px;
+      height: 6px;
+      background: linear-gradient(180deg, #C8C8C2, #ADADA6);
+      border-radius: 0 0 4px 4px;
+    }
+
+    .tv-base {
+      width: 196px;
+      height: 4px;
+      background: #D6D6D0;
+      border-radius: 99px;
+      margin-bottom: 16px;
+    }
+
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .preset-btn {
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12.5px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all .15s;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .preset-btn.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #FFFFFF;
+    }
+
+    .preview-text-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .preview-text-row input {
+      width: 148px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .preview-text-row input:focus {
+      border-color: var(--accent);
+    }
+
+    /* Sections */
+    section {
+      padding: 64px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .sec-kicker {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--ink-3);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+    }
+
+    h2 {
+      font-size: 26px;
+      letter-spacing: -0.02em;
+      font-weight: 650;
+    }
+
+    .sec-sub {
+      font-size: 14.5px;
+      color: var(--ink-2);
+      max-width: 520px;
+    }
+
+    /* Feature Grid */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .card-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--surface-soft);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      color: var(--ink);
+    }
+
+    .card h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      font-size: 14px;
+      color: var(--ink-2);
+    }
+
+    /* Compatibility strip */
+    .compat-bar {
+      margin-top: 20px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+
+    .compat-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag {
+      padding: 3px 10px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .step-num {
+      flex: 0 0 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+
+    .step h3 {
+      font-size: 15.5px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .step p {
+      font-size: 13.8px;
+      color: var(--ink-2);
+    }
+
+    .step.highlight {
+      border-color: rgba(11, 105, 163, 0.28);
+      background: linear-gradient(180deg, #FFFFFF, #FBFDFF);
+    }
+
+    .badge-key {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11.5px;
+      font-weight: 600;
+      vertical-align: middle;
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: grid;
+      gap: 10px;
+      max-width: 820px;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 15px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    summary::after {
+      content: "+";
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--ink-3);
+      transition: transform .15s;
+    }
+
+    details[open] summary::after {
+      content: "−";
+      color: var(--ink);
+    }
+
+    details .ans {
+      margin-top: 12px;
+      font-size: 14px;
+      color: var(--ink-2);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--surface-soft);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: var(--ink);
+    }
+
+    pre {
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: #14171F;
+      color: #E2E8F0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      overflow-x: auto;
+      line-height: 1.55;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--line);
+      padding: 32px 0 44px;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+
+    .foot-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .foot-links {
+      display: flex;
+      gap: 18px;
+    }
+
+    .foot-links a:hover { color: var(--ink); }
+
+    @media (max-width: 880px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 44px 0 48px;
+        gap: 36px;
+      }
+      .feat-grid { grid-template-columns: 1fr; }
+      .steps { grid-template-columns: 1fr; }
+      .nav-links .hide-sm { display: none; }
+      .brand span.pkg { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#">
+        <img src="./icon.png" alt="开机直达图标" />
+        <span>开机直达</span>
+        <span class="pkg">com.local.tvboot</span>
+      </a>
+      <nav class="nav-links">
+        <a class="hide-sm" href="#features">核心能力</a>
+        <a class="hide-sm" href="#guide">上手步骤</a>
+        <a class="hide-sm" href="#faq">常见问题</a>
+        <a class="nav-gh" href="https://github.com/thesadboy/TVBootDirect" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.95 10.95 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero -->
+    <div class="hero">
+      <div>
+        <div class="meta-row">
+          <span class="ver-pill"><span class="ver-dot"></span><span id="latest-ver">v1.2.2</span></span>
+          <span>海信 VIDAA · Android 11 / 14 实测可用</span>
+        </div>
+        <h1>开机即进你的桌面。</h1>
+        <p class="lead">
+          专为海信电视第三方 Launcher 打造的开源开机直达小工具。纯 Java 编写、零第三方依赖、无需 Root，让冷启动、待机唤醒与遥控器主页键都稳稳回到你选的应用。
+        </p>
+        <div class="cta-row">
+          <a id="download-btn" class="btn-primary" href="https://github.com/thesadboy/TVBootDirect/releases/latest" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="download-label">下载最新 APK</span>
+          </a>
+          <a class="btn-secondary" href="#guide">查看配置步骤</a>
+        </div>
+        <div class="hero-note">
+          <span>免 Root · 不改系统分区</span>
+          <span>·</span>
+          <span>无广告 · 无后台轮询</span>
+          <span>·</span>
+          <span>固定签名支持覆盖升级</span>
+        </div>
+      </div>
+
+      <!-- Interactive Live TV Animation Preview -->
+      <div class="tv-wrap">
+        <div class="tv-frame" aria-label="开机过渡动画实时预览">
+          <div class="tv-screen">
+            <canvas id="tv-canvas"></canvas>
+          </div>
+        </div>
+        <div class="tv-stand"></div>
+        <div class="tv-base"></div>
+
+        <div class="preset-bar" role="tablist" aria-label="内置开机过渡动画">
+          <button class="preset-btn active" data-style="orbital_glow">流光星环</button>
+          <button class="preset-btn" data-style="aurora_wave">极光律动</button>
+          <button class="preset-btn" data-style="sound_bars">律动声波</button>
+          <button class="preset-btn" data-style="ripple_rings">静谧涟漪</button>
+          <button class="preset-btn" data-style="infinity_glow">无极流光</button>
+          <button class="preset-btn" data-style="minimal_pulse">极简呼吸</button>
+        </div>
+        <div class="preview-text-row">
+          <label for="preview-label">自定义提示文字</label>
+          <input id="preview-label" type="text" value="正在启动" maxlength="16" placeholder="留空仅显示纯动画" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Features -->
+    <section id="features">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">Capabilities</div>
+          <h2>针对海信电视痛点逐项打磨</h2>
+        </div>
+        <p class="sec-sub">不是简单的开机广播套壳，而是结合海信 VIDAA 系统特性设计的完整直达方案。</p>
+      </div>
+
+      <div class="feat-grid">
+        <div class="card">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+          </div>
+          <h3>冷启、待机与主页键全打通</h3>
+          <p>冷启动由极简无障碍服务拉起，日常待机唤醒同步海信原生 <code>persist.sys.boot.source_pkg</code>，第三方桌面自动对齐默认 HOME 与 <code>persist.vt.use_home_pkg</code>。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>Android 13/14 深度适配</h3>
+          <p>通过本机 <code>127.0.0.1:5555</code> ADB 一键放行 <code>ACCESS_RESTRICTED_SETTINGS</code>，自动解除海信 Android 14 开机进程拦截（<code>persist.vt.hi_intercept_proc=0</code>）。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </div>
+          <h3>防杀加固与掉线自愈</h3>
+          <p>开启无障碍时自动加入 Doze 电池白名单、放行后台运行并去重系统无障碍列表；若被系统意外关闭，下次启动或进入应用时自动静默拉回。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>
+          </div>
+          <h3>可选 6 套 DirectBoot 过渡动画</h3>
+          <p>支持独立开关、6 套 60fps 纯代码暗色动效与自定义文字，且默认禁用不接管开机，仅在你选定目标应用后按需启用，支持应用内实时预览。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h3>应用菜单与受限设置解锁</h3>
+          <p>内置应用列表支持本机 ADB 快捷启用/禁用，Android 13+ 还提供「允许受限设置」入口，可帮其他侧载桌面或工具一键解锁无障碍/按键权限。</p>
+        </div>
+
+        <div class="card">
+          <div class="card-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </div>
+          <h3>零依赖纯原生实现</h3>
+          <p>纯 Java + Android SDK 编写，不引入任何第三方库，不监听按键事件（避免方向键连跳），无联网统计、无广告，安装包轻量干净。</p>
+        </div>
+      </div>
+
+      <div class="compat-bar">
+        <span><strong>已实测机型与系统</strong>：通用兼容任意第三方桌面与普通电视应用，无硬编码包名。</span>
+        <div class="compat-tags">
+          <span class="tag">海信 VIDAA Android 11 (MT9653)</span>
+          <span class="tag">海信 VIDAA Android 14 (MT9655)</span>
+          <span class="tag">Android TV 5.0+</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Guide -->
+    <section id="guide">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">Setup</div>
+          <h2>四步完成配置</h2>
+        </div>
+        <p class="sec-sub">首次安装只需配置一次，后续日常开关机与按遥控器主页键均可自动生效。</p>
+      </div>
+
+      <div class="steps">
+        <div class="step highlight">
+          <div class="step-num">1</div>
+          <div>
+            <h3>在小聚助手开启开机自启动 <span class="badge-key">关键</span></h3>
+            <p>打开海信自带的 <strong>小聚助手 → 权限管理 / 开机自启动管理</strong>，为「开机直达」开启开机自启动并允许后台运行，防止重启时被系统强杀导致无障碍关闭。若曾卸载重装本应用，需重新开启一次。</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>
+            <h3>打开电视 ADB 调试</h3>
+            <p>打开电视上的「开机直达」。若顶部显示 <code>ADB 调试：未开启</code>，点击「开启调试模式」跳转到系统开发者选项并打开 USB / 网络调试开关。</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>
+            <h3>一键开启无障碍服务</h3>
+            <p>点击「一键开启无障碍」，电视弹出调试授权弹窗时用遥控器勾选<strong>「一律允许」</strong>并确认。应用会自动完成无障碍开启、受限设置放行与防杀白名单加固。</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">4</div>
+          <div>
+            <h3>选择目标桌面与过渡动画</h3>
+            <p>在应用列表选中你的第三方桌面或其他应用并设为「开机直达目标」。点击顶部「开机过渡动画」可随时开关动效、切换 6 套动画、自定义提示文字并实时预览。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="sec-head">
+        <div>
+          <div class="sec-kicker">FAQ</div>
+          <h2>常见问题与还原说明</h2>
+        </div>
+      </div>
+
+      <div class="faq-list">
+        <details open>
+          <summary>如果直接卸载「开机直达」，会导致电视变砖或进不了桌面吗？</summary>
+          <div class="ans">
+            不会。卸载后过渡页与无障碍会自动清理，系统仍可正常进入原桌面或自带桌面。但由于海信待机唤醒（<code>persist.sys.boot.source_pkg</code>）与默认桌面（<code>persist.vt.use_home_pkg</code>）属于系统持久属性，不会随卸载自动清空。如需彻底还原出厂行为，建议<strong>卸载前先在应用内点击「取消开机直达」</strong>；若已直接卸载，也可通过 ADB 一键清理：
+            <pre>adb shell "setprop persist.sys.boot.source_pkg ''; setprop persist.vt.use_home_pkg ''; setprop persist.vt.hi_intercept_proc 1"</pre>
+          </div>
+        </details>
+
+        <details>
+          <summary>为什么我重启后无障碍服务自己关掉了？</summary>
+          <div class="ans">
+            常见原因有两个：一是没有在海信「小聚助手」中把「开机直达」加入开机自启动（尤其是卸载重装后白名单会丢失），重启时系统强杀进程会自动关闭无障碍；二是使用了小聚助手的一键加速强杀后台。加入自启动保护后即可稳定常驻。
+          </div>
+        </details>
+
+        <details>
+          <summary>冷启动时按 Home 键直接进第三方桌面，为什么不需要开第三方桌面的“主页键无障碍”？</summary>
+          <div class="ans">
+            部分第三方桌面依赖全局按键过滤型无障碍来接管主页键，在海信 Android 14 上容易导致方向键连跳。本应用在设置第三方桌面为目标后，会自动通过系统原生 <code>set-home-activity</code> 与 <code>persist.vt.use_home_pkg</code> 对齐主页键，无需开启第三方按键无障碍。
+          </div>
+        </details>
+
+        <details>
+          <summary>后续版本更新需要卸载重装吗？</summary>
+          <div class="ans">
+            从 <code>v1.1.0</code> 起，本地构建与 GitHub Actions Release 已统一使用固定 Release 签名，后续版本可直接覆盖安装升级，无需卸载重装。
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-inner">
+      <div>开机直达（TVBootDirect）· 开源免费，纯原生 Android TV 工具</div>
+      <div class="foot-links">
+        <a href="https://github.com/thesadboy/TVBootDirect" target="_blank" rel="noopener">源码仓库</a>
+        <a href="https://github.com/thesadboy/TVBootDirect/releases" target="_blank" rel="noopener">历史版本</a>
+        <a href="https://github.com/thesadboy/TVBootDirect/issues" target="_blank" rel="noopener">问题反馈</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // 1. Fetch latest GitHub Release version & direct APK download link
+    (function loadLatestRelease() {
+      fetch('https://api.github.com/repos/thesadboy/TVBootDirect/releases/latest')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || !data.tag_name) return;
+          var verEl = document.getElementById('latest-ver');
+          var btnEl = document.getElementById('download-btn');
+          var lblEl = document.getElementById('download-label');
+          if (verEl) verEl.textContent = data.tag_name;
+          if (lblEl) lblEl.textContent = '下载 ' + data.tag_name + ' APK';
+          if (data.assets && data.assets.length) {
+            for (var i = 0; i < data.assets.length; i++) {
+              if (/\.apk$/i.test(data.assets[i].name)) {
+                btnEl.href = data.assets[i].browser_download_url;
+                break;
+              }
+            }
+          }
+        })
+        .catch(function () {});
+    })();
+
+    // 2. Live 60fps TV preview canvas mirroring all 6 real built-in animations
+    (function initTvPreview() {
+      var canvas = document.getElementById('tv-canvas');
+      var ctx = canvas.getContext('2d');
+      var labelInput = document.getElementById('preview-label');
+      var style = 'orbital_glow';
+      var startTime = performance.now();
+
+      var buttons = document.querySelectorAll('.preset-btn');
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].addEventListener('click', function () {
+          style = this.getAttribute('data-style');
+          for (var j = 0; j < buttons.length; j++) {
+            buttons[j].classList.toggle('active', buttons[j] === this);
+          }
+        });
+      }
+
+      function resize() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var rect = canvas.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      function drawLabel(w, h, y, alpha, size) {
+        var txt = (labelInput.value || '').trim();
+        if (!txt) return;
+        ctx.save();
+        ctx.font = '500 ' + size + 'px -apple-system, "PingFang SC", sans-serif';
+        ctx.fillStyle = 'rgba(226, 232, 240, ' + alpha.toFixed(3) + ')';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // Simple wide letter spacing
+        var chars = txt.split('');
+        var spacing = size * 0.24;
+        var total = 0;
+        for (var i = 0; i < chars.length; i++) {
+          total += ctx.measureText(chars[i]).width + (i < chars.length - 1 ? spacing : 0);
+        }
+        var x = (w - total) * 0.5;
+        for (var j = 0; j < chars.length; j++) {
+          var cw = ctx.measureText(chars[j]).width;
+          ctx.fillText(chars[j], x + cw * 0.5, y);
+          x += cw + spacing;
+        }
+        ctx.restore();
+      }
+
+      function render(now) {
+        var w = canvas.getBoundingClientRect().width;
+        var h = canvas.getBoundingClientRect().height;
+        var elapsed = (now - startTime) / 1000;
+        var cx = w * 0.5;
+        var cy = h * 0.45;
+        var unit = Math.min(w, h) / 260;
+
+        ctx.fillStyle = '#080C15';
+        ctx.fillRect(0, 0, w, h);
+
+        if (style === 'orbital_glow') {
+          var p = (elapsed / 1.8) % 1;
+          var breath = 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
+          var haloR = 72 * unit * (0.9 + 0.08 * breath);
+          var grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, haloR);
+          grad.addColorStop(0, 'rgba(56,189,248,' + (0.14 + 0.08 * breath).toFixed(3) + ')');
+          grad.addColorStop(0.55, 'rgba(99,102,241,0.06)');
+          grad.addColorStop(1, 'rgba(8,12,21,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          var r = 36 * unit;
+          ctx.strokeStyle = '#1E293B';
+          ctx.lineWidth = 2 * unit;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          var startA = p * Math.PI * 2;
+          var segs = 28;
+          ctx.lineCap = 'round';
+          for (var s = 0; s < segs; s++) {
+            var f = s / segs;
+            var a0 = startA + f * Math.PI * 1.15;
+            var a1 = startA + (f + 1 / segs) * Math.PI * 1.15;
+            ctx.strokeStyle = f > 0.85 ? 'rgba(224,242,254,' + f.toFixed(2) + ')'
+              : f > 0.55 ? 'rgba(129,140,248,' + (f * 0.9).toFixed(2) + ')'
+              : 'rgba(56,189,248,' + (f * 0.85).toFixed(2) + ')';
+            ctx.lineWidth = 3.2 * unit;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, a0, a1);
+            ctx.stroke();
+          }
+          drawLabel(w, h, cy + 62 * unit, 0.58 + 0.38 * breath, Math.round(13.5 * unit));
+
+        } else if (style === 'aurora_wave') {
+          var p2 = (elapsed / 3.6) % 1;
+          var basePhase = p2 * Math.PI * 2;
+          var ribbons = [
+            ['rgba(56,189,248,0.22)', 'rgba(129,140,248,0.13)'],
+            ['rgba(167,139,250,0.19)', 'rgba(244,114,182,0.12)'],
+            ['rgba(52,211,153,0.16)', 'rgba(56,189,248,0.10)']
+          ];
+          for (var rb = 0; rb < 3; rb++) {
+            var ry = h * (0.45 + rb * 0.06);
+            var amp = (18 + rb * 7) * unit;
+            var half = (28 + rb * 9) * unit;
+            var freq = (1.6 + rb * 0.45) * Math.PI / w;
+            var shift = basePhase * (rb % 2 === 0 ? 1 : -1) + rb * 1.4;
+            ctx.beginPath();
+            for (var x = 0; x <= 32; x++) {
+              var px = (w * x) / 32;
+              var py = ry + Math.sin(px * freq + shift) * amp - half;
+              if (x === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            for (var x2 = 32; x2 >= 0; x2--) {
+              var px2 = (w * x2) / 32;
+              var py2 = ry + Math.sin(px2 * freq + shift + 0.5) * amp + half;
+              ctx.lineTo(px2, py2);
+            }
+            ctx.closePath();
+            var lg = ctx.createLinearGradient(0, ry - half, w, ry + half);
+            lg.addColorStop(0, ribbons[rb][0]);
+            lg.addColorStop(1, ribbons[rb][1]);
+            ctx.fillStyle = lg;
+            ctx.fill();
+          }
+          var br2 = 0.5 + 0.5 * Math.sin(p2 * Math.PI * 2);
+          drawLabel(w, h, h * 0.5, 0.68 + 0.32 * br2, Math.round(16 * unit));
+
+        } else if (style === 'sound_bars') {
+          var p3 = (elapsed / 1.6) % 1;
+          var barW = 9 * unit;
+          var gap = 12 * unit;
+          var totalW = 5 * barW + 4 * gap;
+          var sx = (w - totalW) * 0.5;
+          var g3 = ctx.createLinearGradient(sx, cy - 35 * unit, sx + totalW, cy + 35 * unit);
+          g3.addColorStop(0, '#38BDF8');
+          g3.addColorStop(0.55, '#818CF8');
+          g3.addColorStop(1, '#F472B6');
+          ctx.fillStyle = g3;
+          for (var b = 0; b < 5; b++) {
+            var amp3 = 0.5 + 0.5 * Math.sin(p3 * Math.PI * 2 - b * 0.65);
+            var wt = 1 - Math.abs(b - 2) * 0.14;
+            var bh = (14 + 48 * amp3 * wt) * unit;
+            var bx = sx + b * (barW + gap);
+            var by = cy - bh * 0.5;
+            ctx.globalAlpha = 0.65 + 0.35 * amp3;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, barW, bh, barW * 0.5);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          var br3 = 0.5 + 0.5 * Math.sin(p3 * Math.PI * 2);
+          drawLabel(w, h, cy + 56 * unit, 0.58 + 0.38 * br3, Math.round(13.5 * unit));
+
+        } else if (style === 'ripple_rings') {
+          var p4 = (elapsed / 2.6) % 1;
+          var maxR4 = 68 * unit;
+          ctx.lineWidth = 2 * unit;
+          for (var k = 0; k < 3; k++) {
+            var t4 = (p4 + k / 3) % 1;
+            var eased4 = 1 - (1 - t4) * (1 - t4);
+            var rr = 9 * unit + eased4 * (maxR4 - 9 * unit);
+            var fade4 = Math.sin(t4 * Math.PI) * (1 - t4 * 0.45);
+            ctx.strokeStyle = k % 2 === 0
+              ? 'rgba(56,189,248,' + (0.8 * fade4).toFixed(3) + ')'
+              : 'rgba(129,140,248,' + (0.8 * fade4).toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          var br4 = 0.5 + 0.5 * Math.sin(p4 * Math.PI * 2);
+          ctx.fillStyle = 'rgba(125,211,252,' + (0.68 + 0.32 * br4).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(cx, cy, (5.5 + 2 * br4) * unit, 0, Math.PI * 2);
+          ctx.fill();
+          drawLabel(w, h, cy + 72 * unit, 0.58 + 0.38 * br4, Math.round(13.5 * unit));
+
+        } else if (style === 'infinity_glow') {
+          var p5 = (elapsed / 2.4) % 1;
+          var ix = 68 * unit;
+          var iy = 34 * unit;
+          ctx.strokeStyle = '#1E293B';
+          ctx.lineWidth = 2.2 * unit;
+          ctx.beginPath();
+          for (var m = 0; m <= 72; m++) {
+            var mt = (m / 72) * Math.PI * 2;
+            var mx = cx + Math.sin(mt) * ix;
+            var my = cy + Math.sin(mt) * Math.cos(mt) * iy * 2;
+            if (m === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+          }
+          ctx.closePath();
+          ctx.stroke();
+
+          var headT = p5 * Math.PI * 2;
+          var cols = ['#38BDF8', '#818CF8', '#F472B6'];
+          for (var d = 24; d >= 0; d--) {
+            var frac = 1 - d / 24;
+            var dt = headT - d * 0.095;
+            var dx = cx + Math.sin(dt) * ix;
+            var dy = cy + Math.sin(dt) * Math.cos(dt) * iy * 2;
+            ctx.fillStyle = d === 0 ? '#E0F2FE' : cols[Math.floor(frac * (cols.length - 1))];
+            ctx.globalAlpha = frac * frac;
+            ctx.beginPath();
+            ctx.arc(dx, dy, (1.6 + 3.4 * frac) * unit, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          var br5 = 0.5 + 0.5 * Math.sin(p5 * Math.PI * 2);
+          drawLabel(w, h, cy + 58 * unit, 0.58 + 0.38 * br5, Math.round(13.5 * unit));
+
+        } else {
+          var p6 = (elapsed / 2.2) % 1;
+          var br6 = 0.5 + 0.5 * Math.sin(p6 * Math.PI * 2);
+          var r6 = (30 + 18 * br6) * unit;
+          var g6 = ctx.createRadialGradient(cx, cy, 0, cx, cy, r6);
+          g6.addColorStop(0, 'rgba(56,189,248,' + (0.38 + 0.25 * br6).toFixed(3) + ')');
+          g6.addColorStop(0.5, 'rgba(56,189,248,0.10)');
+          g6.addColorStop(1, 'rgba(8,12,21,0)');
+          ctx.fillStyle = g6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#E0F2FE';
+          ctx.beginPath();
+          ctx.arc(cx, cy, (6.5 + 2.2 * br6) * unit, 0, Math.PI * 2);
+          ctx.fill();
+          drawLabel(w, h, cy + 54 * unit, 0.55 + 0.40 * br6, Math.round(13.5 * unit));
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
