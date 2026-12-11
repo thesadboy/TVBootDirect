@@ -407,11 +407,11 @@ public class MainActivity extends Activity {
                     if (!item.enabled) {
                         styleState = item.isHome ? 1 : 2;
                     } else if (isSelected) {
-                        styleState = 3;
+                        styleState = item.isHome ? 3 : 4;
                     } else if (item.isHome) {
-                        styleState = 4;
-                    } else {
                         styleState = 5;
+                    } else {
+                        styleState = 6;
                     }
 
                     if (holder.styleState != styleState) {
@@ -424,15 +424,15 @@ public class MainActivity extends Activity {
                             holder.tagView.setTextColor(Color.parseColor("#F87171"));
                             holder.tagView.setBackground(
                                     createRoundedRect("#3B161B", "#7F1D1D", 6, 1));
-                        } else if (styleState == 3) {
+                        } else if (styleState == 3 || styleState == 4) {
                             convertView.setBackground(
                                     createRoundedRect("#132743", "#2B6CB0", 12, 1));
                             holder.tagView.setVisibility(View.VISIBLE);
-                            holder.tagView.setText("开机目标");
+                            holder.tagView.setText(styleState == 3 ? "桌面 · 开机目标" : "开机目标");
                             holder.tagView.setTextColor(Color.parseColor("#7DD3FC"));
                             holder.tagView.setBackground(
                                     createRoundedRect("#0F2942", "#38BDF8", 6, 1));
-                        } else if (styleState == 4) {
+                        } else if (styleState == 5) {
                             convertView.setBackground(
                                     createRoundedRect("#101828", "#243052", 12, 1));
                             holder.tagView.setVisibility(View.VISIBLE);
