@@ -76,5 +76,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           body_path: dist/RELEASE_NOTES.md
-          generate_release_notes: true
           files: dist/*.apk

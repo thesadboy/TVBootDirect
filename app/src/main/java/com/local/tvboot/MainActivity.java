@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        BootReceiver.markCurrentBootHandled(this);
 
         FrameLayout frameRoot = new FrameLayout(this);
         frameRoot.setBackgroundColor(Color.parseColor("#090D16"));

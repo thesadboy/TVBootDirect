@@ -76,7 +76,7 @@ final class AppUpdater {
                 throw new IOException("未获取到有效版本信息");
             }
             String versionName = normalizeVersion(tagName);
-            String notes = root.optString("body", "").trim();
+            String notes = formatReleaseNotes(root.optString("body", ""));
 
             String apkUrl = null;
             long apkSize = -1;
@@ -247,6 +247,36 @@ final class AppUpdater {
             }
         }
         return sb.toString();
+    }
+
+    static String formatReleaseNotes(String raw) {
+        if (TextUtils.isEmpty(raw)) {
+            return "";
+        }
+        String[] lines = raw.replace("\r\n", "\n").split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.toLowerCase().contains("full changelog")) {
+                continue;
+            }
+            if (trimmed.startsWith("https://github.com/") && trimmed.contains("/compare/")) {
+                continue;
+            }
+            // Strip common Markdown syntax so the TV dialog displays clean, readable text
+            String cleaned = line
+                    .replaceAll("^\\s*#{1,6}\\s+", "")
+                    .replace("**", "")
+                    .replace("`", "");
+            if (sb.length() == 0 && cleaned.trim().isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(cleaned);
+        }
+        return sb.toString().trim();
     }
 
     static String normalizeVersion(String raw) {

@@ -58,15 +58,22 @@ public class BootAccessibilityService extends AccessibilityService {
         activeInstance = this;
         if (suppressNextAutoLaunch) {
             suppressNextAutoLaunch = false;
+            BootReceiver.markCurrentBootHandled(this);
             Log.i(TAG, "AccessibilityService connected from in-app setup, skipping auto-launch");
+            return;
+        }
+        if (!BootReceiver.shouldAutoLaunchForCurrentBoot(this)) {
+            Log.i(TAG, "AccessibilityService reconnected during same boot (app update/rebind), skipping boot overlay & auto-launch");
             return;
         }
         String target = BootReceiver.getTargetPackage(this);
         if (TextUtils.isEmpty(target)) {
+            BootReceiver.markCurrentBootHandled(this);
             Log.i(TAG, "AccessibilityService connected, no target package configured yet");
             return;
         }
-        Log.i(TAG, "AccessibilityService connected, dispatching " + target);
+        BootReceiver.markCurrentBootHandled(this);
+        Log.i(TAG, "AccessibilityService connected on new boot, dispatching " + target);
         launchTargetWithSeamlessOverlay(this, target);
         BootReceiver.syncSystemBootConfigAsync(this, target, null);
     }

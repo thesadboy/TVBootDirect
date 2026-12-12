@@ -30,6 +30,8 @@ public class BootReceiver extends BroadcastReceiver {
     public static final String PREFS_NAME = "boot_prefs";
     public static final String KEY_TARGET_PACKAGE = "target_package";
     public static final String KEY_A11Y_DESIRED = "a11y_desired";
+    private static final String KEY_LAST_HANDLED_BOOT_COUNT = "last_handled_boot_count";
+    private static final long FIRST_RUN_BOOT_WINDOW_MS = 180_000L;
 
     private static volatile long lastAutoLaunchTimeMs = 0L;
     private static volatile String lastAutoLaunchPackage = "";
@@ -49,16 +51,61 @@ public class BootReceiver extends BroadcastReceiver {
         }
 
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            markCurrentBootHandled(context);
             syncDirectBootHomeComponent(context, getTargetPackage(context));
             trySelfHealAccessibilityAsync(context, null);
             return;
         }
 
         String target = getTargetPackage(context);
-        if (!TextUtils.isEmpty(target)) {
+        if (!TextUtils.isEmpty(target) && shouldAutoLaunchForCurrentBoot(context)) {
+            markCurrentBootHandled(context);
             BootAccessibilityService.launchTargetWithSeamlessOverlay(context, target);
         }
         trySelfHealAccessibilityAsync(context, null);
+    }
+
+    static int getCurrentBootCount(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                return Settings.Global.getInt(
+                        context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+            } catch (Throwable ignored) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    public static void markCurrentBootHandled(Context context) {
+        int bootCount = getCurrentBootCount(context);
+        if (bootCount >= 0) {
+            getPrefs(context)
+                    .edit()
+                    .putInt(KEY_LAST_HANDLED_BOOT_COUNT, bootCount)
+                    .apply();
+        }
+    }
+
+    public static boolean shouldAutoLaunchForCurrentBoot(Context context) {
+        int current = getCurrentBootCount(context);
+        if (current >= 0) {
+            int last = getPrefs(context).getInt(KEY_LAST_HANDLED_BOOT_COUNT, -1);
+            if (last == current) {
+                return false;
+            }
+            if (last < 0) {
+                // First time recording boot_count (e.g. right after upgrading from an older version):
+                // only treat as a real boot if system uptime is still within 3 minutes.
+                boolean nearBoot = android.os.SystemClock.elapsedRealtime() < FIRST_RUN_BOOT_WINDOW_MS;
+                if (!nearBoot) {
+                    markCurrentBootHandled(context);
+                }
+                return nearBoot;
+            }
+            return true;
+        }
+        return android.os.SystemClock.elapsedRealtime() < FIRST_RUN_BOOT_WINDOW_MS;
     }
 
     private static boolean isUserUnlocked(Context context) {

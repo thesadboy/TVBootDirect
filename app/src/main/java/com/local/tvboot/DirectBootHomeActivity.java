@@ -894,6 +894,7 @@ public class DirectBootHomeActivity extends Activity {
 
             if (BootAccessibilityService.launchTargetWithSeamlessOverlay(this, target)) {
                 dispatched = true;
+                BootReceiver.markCurrentBootHandled(this);
                 overridePendingTransition(0, 0);
                 Log.i(TAG, "DirectBootHomeActivity dispatched target: " + target
                         + " (a11yConnected=" + BootAccessibilityService.isConnected() + ")");
