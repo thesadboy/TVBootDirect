@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="transition_bg">#080C15</color>
+
+    <style name="Theme.TVBoot.Transition" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/transition_bg</item>
+        <item name="android:colorBackground">@color/transition_bg</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>
