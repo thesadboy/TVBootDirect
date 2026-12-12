@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -54,9 +56,25 @@ jobs:
           name: TVBootDirect-release-apk
           path: dist/*.apk
 
+      - name: Extract Release Notes from Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_MSG="$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}")"
+          if [ -n "$TAG_MSG" ] && [ "$TAG_MSG" != "${GITHUB_REF_NAME}" ]; then
+            printf '%s\n' "$TAG_MSG" > dist/RELEASE_NOTES.md
+          else
+            PREV_TAG="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+            if [ -n "$PREV_TAG" ]; then
+              git log "${PREV_TAG}..${GITHUB_REF_NAME}" --pretty=format:"- %s" > dist/RELEASE_NOTES.md
+            else
+              git log -n 10 --pretty=format:"- %s" > dist/RELEASE_NOTES.md
+            fi
+          fi
+
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          body_path: dist/RELEASE_NOTES.md
           generate_release_notes: true
           files: dist/*.apk
