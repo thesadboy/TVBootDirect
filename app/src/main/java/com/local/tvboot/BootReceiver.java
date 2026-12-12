@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
@@ -37,20 +38,59 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent != null ? intent.getAction() : null;
         Log.i(TAG, "Received action: " + action);
-        launchTargetApp(context);
+
+        // During LOCKED_BOOT_COMPLETED, credential-encrypted storage and normal (non-directBootAware)
+        // target launchers are not yet available. DirectBootHomeActivity handles this phase;
+        // avoid touching CE storage or launching prematurely here (which previously crashed the
+        // process and caused DirectBootHomeActivity to flash/restart).
+        if (Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action) || !isUserUnlocked(context)) {
+            Log.i(TAG, "User still locked during " + action + ", deferring to unlock/BOOT_COMPLETED");
+            return;
+        }
+
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            syncDirectBootHomeComponent(context, getTargetPackage(context));
+            trySelfHealAccessibilityAsync(context, null);
+            return;
+        }
+
+        String target = getTargetPackage(context);
+        if (!TextUtils.isEmpty(target)) {
+            BootAccessibilityService.launchTargetWithSeamlessOverlay(context, target);
+        }
         trySelfHealAccessibilityAsync(context, null);
+    }
+
+    private static boolean isUserUnlocked(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return true;
+        }
+        UserManager um = (UserManager) context.getSystemService(Context.USER_SERVICE);
+        return um == null || um.isUserUnlocked();
     }
 
     private static SharedPreferences getPrefs(Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             Context deContext = context.createDeviceProtectedStorageContext();
             SharedPreferences dePrefs = deContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            if (!dePrefs.contains(KEY_TARGET_PACKAGE)) {
+            if (!dePrefs.contains(KEY_TARGET_PACKAGE) || !dePrefs.contains(KEY_A11Y_DESIRED)) {
                 try {
                     SharedPreferences cePrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                    String legacy = cePrefs.getString(KEY_TARGET_PACKAGE, "");
-                    if (!TextUtils.isEmpty(legacy)) {
-                        dePrefs.edit().putString(KEY_TARGET_PACKAGE, legacy).apply();
+                    SharedPreferences.Editor editor = dePrefs.edit();
+                    boolean changed = false;
+                    if (!dePrefs.contains(KEY_TARGET_PACKAGE)) {
+                        String legacy = cePrefs.getString(KEY_TARGET_PACKAGE, "");
+                        if (!TextUtils.isEmpty(legacy)) {
+                            editor.putString(KEY_TARGET_PACKAGE, legacy);
+                            changed = true;
+                        }
+                    }
+                    if (!dePrefs.contains(KEY_A11Y_DESIRED) && cePrefs.contains(KEY_A11Y_DESIRED)) {
+                        editor.putBoolean(KEY_A11Y_DESIRED, cePrefs.getBoolean(KEY_A11Y_DESIRED, false));
+                        changed = true;
+                    }
+                    if (changed) {
+                        editor.apply();
                     }
                 } catch (IllegalStateException ignored) {
                     // Credential-encrypted storage unavailable during direct boot.
@@ -100,12 +140,11 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     public static boolean isAccessibilityDesired(Context context) {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_A11Y_DESIRED, false);
+        return getPrefs(context).getBoolean(KEY_A11Y_DESIRED, false);
     }
 
     public static void setAccessibilityDesired(Context context, boolean desired) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        getPrefs(context)
                 .edit()
                 .putBoolean(KEY_A11Y_DESIRED, desired)
                 .apply();

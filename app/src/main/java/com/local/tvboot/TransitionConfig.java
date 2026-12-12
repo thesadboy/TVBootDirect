@@ -15,7 +15,7 @@ public final class TransitionConfig {
     private static final String KEY_STYLE = "transition_style";
     private static final String KEY_LABEL_TEXT = "transition_label_text";
 
-    public static final String DEFAULT_LABEL_TEXT = "正在启动";
+    public static final String DEFAULT_LABEL_TEXT = "启动中";
 
     public static final String STYLE_ORBITAL_GLOW = "orbital_glow";
     public static final String STYLE_AURORA_WAVE = "aurora_wave";
@@ -88,10 +88,10 @@ public final class TransitionConfig {
     }
 
     public static String getStyleLabel(String style) {
-        if (STYLE_AURORA_WAVE.equals(style)) return "极光律动";
+        if (STYLE_AURORA_WAVE.equals(style)) return "星轨双环";
         if (STYLE_SOUND_BARS.equals(style)) return "律动声波";
         if (STYLE_RIPPLE_RINGS.equals(style)) return "静谧涟漪";
-        if (STYLE_INFINITY_GLOW.equals(style)) return "无极流光";
+        if (STYLE_INFINITY_GLOW.equals(style)) return "光语矩阵";
         if (STYLE_MINIMAL_PULSE.equals(style)) return "极简呼吸";
         return "流光星环";
     }

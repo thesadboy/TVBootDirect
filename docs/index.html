@@ -612,7 +612,7 @@
         <div class="hero-actions">
           <a id="download-btn" class="btn-download" href="https://github.com/thesadboy/TVBootDirect/releases/latest" target="_blank" rel="noopener">
             <span id="download-label">下载 APK</span>
-            <span id="latest-ver" class="ver">v1.3.2</span>
+            <span id="latest-ver" class="ver">v1.3.3</span>
           </a>
           <a class="btn-text" href="#guide">查看配置步骤 →</a>
         </div>
@@ -633,15 +633,15 @@
           <div class="tv-controls">
             <div class="preset-tabs" role="tablist" aria-label="内置开机过渡动画">
               <button class="preset-btn active" data-style="orbital_glow">流光星环</button>
-              <button class="preset-btn" data-style="aurora_wave">极光律动</button>
+              <button class="preset-btn" data-style="aurora_wave">星轨双环</button>
               <button class="preset-btn" data-style="sound_bars">律动声波</button>
               <button class="preset-btn" data-style="ripple_rings">静谧涟漪</button>
-              <button class="preset-btn" data-style="infinity_glow">无极流光</button>
+              <button class="preset-btn" data-style="infinity_glow">光语矩阵</button>
               <button class="preset-btn" data-style="minimal_pulse">极简呼吸</button>
             </div>
             <div class="label-editor">
               <label for="preview-label">提示文字</label>
-              <input id="preview-label" type="text" value="正在启动" maxlength="16" placeholder="留空仅显动画" />
+              <input id="preview-label" type="text" value="启动中" maxlength="16" placeholder="留空仅显动画" />
             </div>
           </div>
         </div>
@@ -1005,38 +1005,67 @@
           drawLabel(w, h, cy + 62 * unit, p, Math.round(14 * unit), unit);
 
         } else if (style === 'aurora_wave') {
-          var p2 = (elapsed / 3.6) % 1;
-          var basePhase = p2 * Math.PI * 2;
-          var ribbons = [
-            ['rgba(56,189,248,0.22)', 'rgba(129,140,248,0.13)'],
-            ['rgba(167,139,250,0.19)', 'rgba(244,114,182,0.12)'],
-            ['rgba(52,211,153,0.16)', 'rgba(56,189,248,0.10)']
-          ];
-          for (var rb = 0; rb < 3; rb++) {
-            var ry = h * (0.45 + rb * 0.06);
-            var amp = (18 + rb * 7) * unit;
-            var half = (28 + rb * 9) * unit;
-            var freq = (1.6 + rb * 0.45) * Math.PI / w;
-            var shift = basePhase * (rb % 2 === 0 ? 1 : -1) + rb * 1.4;
+          // 星轨双环: Dual counter-rotating precision gyroscope rings + starlight core
+          var p2 = (elapsed / 2.4) % 1;
+          var br2 = 0.5 + 0.5 * Math.sin(p2 * Math.PI * 2);
+          var coreHalo = ctx.createRadialGradient(cx, cy, 0, cx, cy, 22 * unit);
+          coreHalo.addColorStop(0, 'rgba(56,189,248,' + (0.28 + 0.22 * br2).toFixed(3) + ')');
+          coreHalo.addColorStop(0.55, 'rgba(129,140,248,0.10)');
+          coreHalo.addColorStop(1, 'rgba(7,11,19,0)');
+          ctx.fillStyle = coreHalo;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 22 * unit, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#E0F2FE';
+          ctx.beginPath();
+          ctx.arc(cx, cy, (3.4 + 1.1 * br2) * unit, 0, Math.PI * 2);
+          ctx.fill();
+
+          var outerR = 44 * unit;
+          ctx.strokeStyle = '#1B263B';
+          ctx.lineWidth = 1.4 * unit;
+          ctx.beginPath();
+          ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          var oa = p2 * Math.PI * 2;
+          ctx.lineCap = 'round';
+          for (var os = 0; os < 26; os++) {
+            var of = os / 26;
+            ctx.strokeStyle = of > 0.85 ? 'rgba(255,255,255,' + of.toFixed(2) + ')'
+              : of > 0.55 ? 'rgba(186,230,253,' + (of * 0.92).toFixed(2) + ')'
+              : 'rgba(56,189,248,' + (of * 0.82).toFixed(2) + ')';
+            ctx.lineWidth = 2.6 * unit;
             ctx.beginPath();
-            for (var x = 0; x <= 32; x++) {
-              var px = (w * x) / 32;
-              var py = ry + Math.sin(px * freq + shift) * amp - half;
-              if (x === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-            }
-            for (var x2 = 32; x2 >= 0; x2--) {
-              var px2 = (w * x2) / 32;
-              var py2 = ry + Math.sin(px2 * freq + shift + 0.5) * amp + half;
-              ctx.lineTo(px2, py2);
-            }
-            ctx.closePath();
-            var lg = ctx.createLinearGradient(0, ry - half, w, ry + half);
-            lg.addColorStop(0, ribbons[rb][0]);
-            lg.addColorStop(1, ribbons[rb][1]);
-            ctx.fillStyle = lg;
-            ctx.fill();
+            ctx.arc(cx, cy, outerR, oa + of * Math.PI * 1.05, oa + (of + 1 / 26) * Math.PI * 1.05);
+            ctx.stroke();
           }
-          drawLabel(w, h, h * 0.5, (p2 * 1.5) % 1, Math.round(17 * unit), unit);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((-28 + Math.sin(p2 * Math.PI * 2) * 10) * Math.PI / 180);
+          ctx.scale(1, 0.48);
+          var innerR = 38 * unit;
+          ctx.strokeStyle = '#1B263B';
+          ctx.lineWidth = 1.6 * unit;
+          ctx.beginPath();
+          ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          var ia = -p2 * Math.PI * 2;
+          for (var is = 0; is < 24; is++) {
+            var inf = is / 24;
+            ctx.strokeStyle = inf > 0.82 ? 'rgba(224,242,254,' + inf.toFixed(2) + ')'
+              : inf > 0.5 ? 'rgba(56,189,248,' + (inf * 0.9).toFixed(2) + ')'
+              : 'rgba(129,140,248,' + (inf * 0.85).toFixed(2) + ')';
+            ctx.lineWidth = 2.8 * unit;
+            ctx.beginPath();
+            ctx.arc(0, 0, innerR, ia + inf * Math.PI, ia + (inf + 1 / 24) * Math.PI);
+            ctx.stroke();
+          }
+          ctx.restore();
+          drawLabel(w, h, cy + 66 * unit, p2, Math.round(14 * unit), unit);
 
         } else if (style === 'sound_bars') {
           var p3 = (elapsed / 1.6) % 1;
@@ -1087,36 +1116,34 @@
           drawLabel(w, h, cy + 72 * unit, p4, Math.round(14 * unit), unit);
 
         } else if (style === 'infinity_glow') {
-          var p5 = (elapsed / 2.4) % 1;
-          var ix = 68 * unit;
-          var iy = 34 * unit;
-          ctx.strokeStyle = '#1E293B';
-          ctx.lineWidth = 2.2 * unit;
-          ctx.beginPath();
-          for (var m = 0; m <= 72; m++) {
-            var mt = (m / 72) * Math.PI * 2;
-            var mx = cx + Math.sin(mt) * ix;
-            var my = cy + Math.sin(mt) * Math.cos(mt) * iy * 2;
-            if (m === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
-          }
-          ctx.closePath();
-          ctx.stroke();
-
-          var headT = p5 * Math.PI * 2;
-          var cols = ['#38BDF8', '#818CF8', '#F472B6'];
-          for (var d = 24; d >= 0; d--) {
-            var frac = 1 - d / 24;
-            var dt = headT - d * 0.095;
-            var dx = cx + Math.sin(dt) * ix;
-            var dy = cy + Math.sin(dt) * Math.cos(dt) * iy * 2;
-            ctx.fillStyle = d === 0 ? '#E0F2FE' : cols[Math.floor(frac * (cols.length - 1))];
-            ctx.globalAlpha = frac * frac;
-            ctx.beginPath();
-            ctx.arc(dx, dy, (1.6 + 3.4 * frac) * unit, 0, Math.PI * 2);
-            ctx.fill();
+          // 光语矩阵: 3x3 architectural luminous dot matrix with diagonal wave
+          var p5 = (elapsed / 2.0) % 1;
+          var sp = 26 * unit;
+          var bp5 = p5 * Math.PI * 2;
+          for (var row = 0; row < 3; row++) {
+            for (var col = 0; col < 3; col++) {
+              var dx = cx + (col - 1) * sp;
+              var dy = cy + (row - 1) * sp;
+              var wv = 0.5 + 0.5 * Math.sin(bp5 - (row + col) * 0.85);
+              var ww = wv * wv;
+              var dr = (3.4 + 3.8 * ww) * unit;
+              if (ww > 0.25) {
+                ctx.fillStyle = ww > 0.65
+                  ? 'rgba(56,189,248,' + (0.22 * ww).toFixed(3) + ')'
+                  : 'rgba(129,140,248,' + (0.20 * ww).toFixed(3) + ')';
+                ctx.beginPath();
+                ctx.arc(dx, dy, dr * 2.15, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.fillStyle = ww > 0.8 ? '#E0F2FE' : ww > 0.5 ? '#818CF8' : ww > 0.2 ? '#38BDF8' : '#1E293B';
+              ctx.globalAlpha = 0.52 + 0.48 * ww;
+              ctx.beginPath();
+              ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
           ctx.globalAlpha = 1;
-          drawLabel(w, h, cy + 58 * unit, p5, Math.round(14 * unit), unit);
+          drawLabel(w, h, cy + 62 * unit, p5, Math.round(14 * unit), unit);
 
         } else {
           var p6 = (elapsed / 2.2) % 1;

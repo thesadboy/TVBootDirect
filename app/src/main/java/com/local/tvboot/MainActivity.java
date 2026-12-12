@@ -857,12 +857,12 @@ public class MainActivity extends Activity {
         optionsContainer.setOrientation(LinearLayout.VERTICAL);
 
         final String[][] presets = new String[][]{
-                {TransitionConfig.STYLE_ORBITAL_GLOW, "✨ 流光星环"},
-                {TransitionConfig.STYLE_AURORA_WAVE, "🌌 极光律动"},
-                {TransitionConfig.STYLE_SOUND_BARS, "🎵 律动声波"},
-                {TransitionConfig.STYLE_RIPPLE_RINGS, "◎ 静谧涟漪"},
-                {TransitionConfig.STYLE_INFINITY_GLOW, "∞ 无极流光"},
-                {TransitionConfig.STYLE_MINIMAL_PULSE, "💫 极简呼吸"}
+                {TransitionConfig.STYLE_ORBITAL_GLOW, "流光星环"},
+                {TransitionConfig.STYLE_AURORA_WAVE, "星轨双环"},
+                {TransitionConfig.STYLE_SOUND_BARS, "律动声波"},
+                {TransitionConfig.STYLE_RIPPLE_RINGS, "静谧涟漪"},
+                {TransitionConfig.STYLE_INFINITY_GLOW, "光语矩阵"},
+                {TransitionConfig.STYLE_MINIMAL_PULSE, "极简呼吸"}
         };
         final Button[] presetButtons = new Button[presets.length];
         final Button btnEditText = createDialogButton("");

@@ -90,10 +90,34 @@ public class DirectBootHomeActivity extends Activity {
         if (isPreviewMode() && (keyCode == KeyEvent.KEYCODE_BACK
                 || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER)) {
-            finish();
+            // Consume ACTION_DOWN without finishing yet; finishing on ACTION_DOWN allows
+            // the trailing ACTION_UP to leak to the underlying settings dialog / MainActivity.
+            event.startTracking();
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (isPreviewMode() && (keyCode == KeyEvent.KEYCODE_BACK
+                || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER)) {
+            finish();
+            overridePendingTransition(0, 0);
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (isPreviewMode()) {
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override
@@ -192,43 +216,16 @@ public class DirectBootHomeActivity extends Activity {
     private static void attachAuroraWaveStyle(
             Context ctx, FrameLayout root, List<Animator> outAnimators,
             boolean withEntrance, long startClockMs) {
-        final AuroraWaveView waveView = new AuroraWaveView(ctx);
-        root.addView(waveView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
-
         LinearLayout centerGroup = createCenteredGroup(ctx, withEntrance);
-        final ShimmerLabelView label = createStatusLabel(ctx, 26);
-        if (label != null) {
-            centerGroup.addView(label, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-            addCentered(ctx, root, centerGroup, outAnimators, withEntrance);
-        }
-
-        final long durationMs = 3600;
-        ValueAnimator loop = createLoopAnimator(durationMs);
-        loop.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            @Override
-            public void onAnimationUpdate(ValueAnimator animation) {
-                float p = (Float) animation.getAnimatedValue();
-                waveView.setProgress(p);
-                if (label != null) {
-                    label.setProgress((p * 1.5f) % 1f);
-                }
-            }
-        });
-        long phaseOffset = computePhaseOffset(startClockMs, durationMs);
-        float initP = (float) phaseOffset / (float) durationMs;
-        waveView.setProgress(initP);
-        if (label != null) {
-            label.setProgress((initP * 1.5f) % 1f);
-        }
-        loop.start();
-        if (phaseOffset > 0) {
-            loop.setCurrentPlayTime(phaseOffset);
-        }
-        outAnimators.add(loop);
+        final DualOrbitView orbitView = new DualOrbitView(ctx);
+        addStageAndLabel(ctx, root, centerGroup, orbitView, dp(ctx, 196), dp(ctx, 196), dp(ctx, 10),
+                2400, outAnimators, withEntrance, startClockMs,
+                new ProgressConsumer() {
+                    @Override
+                    public void onProgress(float p) {
+                        orbitView.setProgress(p);
+                    }
+                });
     }
 
     private static void attachSoundBarsStyle(
@@ -265,13 +262,13 @@ public class DirectBootHomeActivity extends Activity {
             Context ctx, FrameLayout root, List<Animator> outAnimators,
             boolean withEntrance, long startClockMs) {
         LinearLayout centerGroup = createCenteredGroup(ctx, withEntrance);
-        final InfinityGlowView infView = new InfinityGlowView(ctx);
-        addStageAndLabel(ctx, root, centerGroup, infView, dp(ctx, 220), dp(ctx, 130), dp(ctx, 16),
-                2400, outAnimators, withEntrance, startClockMs,
+        final LightMatrixView matrixView = new LightMatrixView(ctx);
+        addStageAndLabel(ctx, root, centerGroup, matrixView, dp(ctx, 160), dp(ctx, 160), dp(ctx, 14),
+                2000, outAnimators, withEntrance, startClockMs,
                 new ProgressConsumer() {
                     @Override
                     public void onProgress(float p) {
-                        infView.setProgress(p);
+                        matrixView.setProgress(p);
                     }
                 });
     }
@@ -500,21 +497,39 @@ public class DirectBootHomeActivity extends Activity {
     }
 
     /**
-     * Preset 2: Flowing layered aurora wave ribbons across the dark TV screen.
+     * Preset 2: Dual counter-rotating precision gyroscope orbital rings with starlight core.
      */
-    private static final class AuroraWaveView extends BaseStageView {
-        private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path wavePath = new Path();
-        private final int[][] ribbonColors = new int[][]{
-                {Color.parseColor("#3838BDF8"), Color.parseColor("#22818CF8")},
-                {Color.parseColor("#30A78BFA"), Color.parseColor("#1EF472B6")},
-                {Color.parseColor("#2834D399"), Color.parseColor("#1838BDF8")}
-        };
+    private static final class DualOrbitView extends BaseStageView {
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint outerArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint innerArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint coreHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF outerRect = new RectF();
+        private final RectF innerRect = new RectF();
+        private final Matrix outerMatrix = new Matrix();
+        private final Matrix innerMatrix = new Matrix();
+        private SweepGradient outerShader;
+        private SweepGradient innerShader;
         private float progress = 0f;
 
-        AuroraWaveView(Context context) {
+        DualOrbitView(Context context) {
             super(context);
-            wavePaint.setStyle(Paint.Style.FILL);
+            trackPaint.setStyle(Paint.Style.STROKE);
+            trackPaint.setStrokeWidth(dpF(1.6f));
+            trackPaint.setColor(Color.parseColor("#1B263B"));
+
+            outerArcPaint.setStyle(Paint.Style.STROKE);
+            outerArcPaint.setStrokeWidth(dpF(3.2f));
+            outerArcPaint.setStrokeCap(Paint.Cap.ROUND);
+
+            innerArcPaint.setStyle(Paint.Style.STROKE);
+            innerArcPaint.setStrokeWidth(dpF(2.6f));
+            innerArcPaint.setStrokeCap(Paint.Cap.ROUND);
+
+            coreHaloPaint.setStyle(Paint.Style.FILL);
+            corePaint.setStyle(Paint.Style.FILL);
+            corePaint.setColor(Color.parseColor("#E0F2FE"));
         }
 
         void setProgress(float progress) {
@@ -523,39 +538,67 @@ public class DirectBootHomeActivity extends Activity {
         }
 
         @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float outerR = Math.min(w, h) * 0.34f;
+            float innerRx = outerR * 0.86f;
+            float innerRy = outerR * 0.42f;
+            outerRect.set(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+            innerRect.set(cx - innerRx, cy - innerRy, cx + innerRx, cy + innerRy);
+
+            outerShader = new SweepGradient(cx, cy,
+                    new int[]{0x0038BDF8, 0xCC38BDF8, 0xFFBAE6FD, 0xFFFFFFFF, 0x0038BDF8},
+                    new float[]{0.0f, 0.35f, 0.62f, 0.72f, 0.78f});
+            outerArcPaint.setShader(outerShader);
+
+            innerShader = new SweepGradient(cx, cy,
+                    new int[]{0x00818CF8, 0xCC818CF8, 0xFF38BDF8, 0xFFE0F2FE, 0x00818CF8},
+                    new float[]{0.0f, 0.30f, 0.58f, 0.70f, 0.76f});
+            innerArcPaint.setShader(innerShader);
+
+            coreHaloPaint.setShader(new RadialGradient(
+                    cx, cy, dpF(26f),
+                    new int[]{0x5538BDF8, 0x1E818CF8, 0x00080C15},
+                    new float[]{0f, 0.5f, 1f},
+                    Shader.TileMode.CLAMP));
+        }
+
+        @Override
         protected void onDraw(Canvas canvas) {
-            int w = getWidth();
-            int h = getHeight();
-            if (w <= 0 || h <= 0) return;
+            float cx = getWidth() * 0.5f;
+            float cy = getHeight() * 0.5f;
+            float breath = (float) (0.5 + 0.5 * Math.sin(progress * Math.PI * 2.0));
 
-            double basePhase = progress * Math.PI * 2.0;
-            for (int r = 0; r < 3; r++) {
-                float centerY = h * (0.46f + r * 0.055f);
-                float amp = dpF(26f + r * 10f);
-                float bandHalf = dpF(42f + r * 14f);
-                double freq = (1.6 + r * 0.45) * Math.PI / w;
-                double shift = basePhase * (r % 2 == 0 ? 1.0 : -1.0) + r * 1.4;
+            // 1. Soft breathing central starlight nucleus
+            coreHaloPaint.setAlpha((int) (130 + 115 * breath));
+            canvas.drawCircle(cx, cy, dpF(24f), coreHaloPaint);
+            canvas.drawCircle(cx, cy, dpF(4.2f) + dpF(1.4f) * breath, corePaint);
 
-                wavePath.reset();
-                int steps = 28;
-                for (int i = 0; i <= steps; i++) {
-                    float x = (w * i) / (float) steps;
-                    float y = centerY + (float) (Math.sin(x * freq + shift) * amp) - bandHalf;
-                    if (i == 0) wavePath.moveTo(x, y);
-                    else wavePath.lineTo(x, y);
-                }
-                for (int i = steps; i >= 0; i--) {
-                    float x = (w * i) / (float) steps;
-                    float y = centerY + (float) (Math.sin(x * freq + shift + 0.5) * amp) + bandHalf;
-                    wavePath.lineTo(x, y);
-                }
-                wavePath.close();
-
-                wavePaint.setShader(new LinearGradient(
-                        0, centerY - bandHalf, w, centerY + bandHalf,
-                        ribbonColors[r][0], ribbonColors[r][1], Shader.TileMode.CLAMP));
-                canvas.drawPath(wavePath, wavePaint);
+            // 2. Outer circular orbit (clockwise)
+            canvas.drawOval(outerRect, trackPaint);
+            if (outerShader != null) {
+                float outerAngle = progress * 360f;
+                outerMatrix.setRotate(outerAngle, cx, cy);
+                outerShader.setLocalMatrix(outerMatrix);
+                outerArcPaint.setShader(outerShader);
+                canvas.drawArc(outerRect, outerAngle + 90f, 185f, false, outerArcPaint);
             }
+
+            // 3. Inner tilted elliptical orbit (counter-rotating gyroscope)
+            canvas.save();
+            float tilt = -28f + (float) Math.sin(progress * Math.PI * 2.0) * 10f;
+            canvas.rotate(tilt, cx, cy);
+            canvas.drawOval(innerRect, trackPaint);
+            if (innerShader != null) {
+                float innerAngle = -progress * 360f;
+                innerMatrix.setRotate(innerAngle, cx, cy);
+                innerShader.setLocalMatrix(innerMatrix);
+                innerArcPaint.setShader(innerShader);
+                canvas.drawArc(innerRect, innerAngle + 70f, 175f, false, innerArcPaint);
+            }
+            canvas.restore();
         }
     }
 
@@ -660,24 +703,16 @@ public class DirectBootHomeActivity extends Activity {
     }
 
     /**
-     * Preset 5: Silky glowing infinity (∞) figure-eight ribbon with trailing light head.
+     * Preset 5: Architectural 3x3 luminous light-dot matrix with sweeping diagonal light wave.
      */
-    private static final class InfinityGlowView extends BaseStageView {
-        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final class LightMatrixView extends BaseStageView {
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path trackPath = new Path();
-        private final int[] trailColors = new int[]{
-                Color.parseColor("#38BDF8"),
-                Color.parseColor("#818CF8"),
-                Color.parseColor("#F472B6")
-        };
         private float progress = 0f;
 
-        InfinityGlowView(Context context) {
+        LightMatrixView(Context context) {
             super(context);
-            trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setStrokeWidth(dpF(2.5f));
-            trackPaint.setColor(Color.parseColor("#1E293B"));
+            haloPaint.setStyle(Paint.Style.FILL);
             dotPaint.setStyle(Paint.Style.FILL);
         }
 
@@ -686,54 +721,54 @@ public class DirectBootHomeActivity extends Activity {
             invalidate();
         }
 
-        private float infX(float cx, float scaleX, double t) {
-            return cx + (float) (Math.sin(t) * scaleX);
-        }
-
-        private float infY(float cy, float scaleY, double t) {
-            return cy + (float) (Math.sin(t) * Math.cos(t) * scaleY * 2.0);
-        }
-
-        @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            float cx = w * 0.5f;
-            float cy = h * 0.5f;
-            float sx = w * 0.38f;
-            float sy = h * 0.34f;
-            trackPath.reset();
-            int samples = 72;
-            for (int i = 0; i <= samples; i++) {
-                double t = (i / (double) samples) * Math.PI * 2.0;
-                float x = infX(cx, sx, t);
-                float y = infY(cy, sy, t);
-                if (i == 0) trackPath.moveTo(x, y);
-                else trackPath.lineTo(x, y);
-            }
-            trackPath.close();
+        private static int lerpColor(int c0, int c1, float t) {
+            int r = (int) (((c0 >> 16) & 0xFF) + (((c1 >> 16) & 0xFF) - ((c0 >> 16) & 0xFF)) * t);
+            int g = (int) (((c0 >> 8) & 0xFF) + (((c1 >> 8) & 0xFF) - ((c0 >> 8) & 0xFF)) * t);
+            int b = (int) ((c0 & 0xFF) + ((c1 & 0xFF) - (c0 & 0xFF)) * t);
+            return Color.rgb(r, g, b);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() * 0.5f;
             float cy = getHeight() * 0.5f;
-            float sx = getWidth() * 0.38f;
-            float sy = getHeight() * 0.34f;
+            float spacing = dpF(32f);
+            float baseR = dpF(4.2f);
+            float maxR = dpF(8.8f);
 
-            canvas.drawPath(trackPath, trackPaint);
+            int dimColor = 0xFF1E293B;
+            int midColor = 0xFF38BDF8;
+            int hiColor = 0xFF818CF8;
+            int peakColor = 0xFFE0F2FE;
 
-            double headT = progress * Math.PI * 2.0;
-            int tailDots = 24;
-            for (int i = tailDots; i >= 0; i--) {
-                float frac = 1f - (i / (float) tailDots);
-                double t = headT - i * 0.095;
-                float x = infX(cx, sx, t);
-                float y = infY(cy, sy, t);
-                int color = trailColors[(int) (frac * (trailColors.length - 1))];
-                dotPaint.setColor(i == 0 ? Color.parseColor("#E0F2FE") : color);
-                dotPaint.setAlpha((int) (255 * frac * frac));
-                float r = dpF(2.0f) + dpF(4.2f) * frac;
-                canvas.drawCircle(x, y, r, dotPaint);
+            double basePhase = progress * Math.PI * 2.0;
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 3; col++) {
+                    float dx = cx + (col - 1) * spacing;
+                    float dy = cy + (row - 1) * spacing;
+                    double wave = 0.5 + 0.5 * Math.sin(basePhase - (row + col) * 0.85);
+                    float w = (float) (wave * wave); // sharper luminous peak
+
+                    float r = baseR + (maxR - baseR) * w;
+                    int color;
+                    if (w < 0.45f) {
+                        color = lerpColor(dimColor, midColor, w / 0.45f);
+                    } else if (w < 0.8f) {
+                        color = lerpColor(midColor, hiColor, (w - 0.45f) / 0.35f);
+                    } else {
+                        color = lerpColor(hiColor, peakColor, (w - 0.8f) / 0.2f);
+                    }
+
+                    if (w > 0.25f) {
+                        haloPaint.setColor(w > 0.65f ? 0xFF38BDF8 : 0xFF818CF8);
+                        haloPaint.setAlpha((int) (55 * w));
+                        canvas.drawCircle(dx, dy, r * 2.15f, haloPaint);
+                    }
+
+                    dotPaint.setColor(color);
+                    dotPaint.setAlpha((int) (135 + 120 * w));
+                    canvas.drawCircle(dx, dy, r, dotPaint);
+                }
             }
         }
     }
