@@ -2,8 +2,8 @@
 <resources>
     <color name="transition_bg">#080C15</color>
 
-    <!-- Translucent zero-preview theme for DirectBootHomeActivity so post-boot HOME passthrough
-         never flashes a dark frame, while cold boot paints opaque #080C15 inside its root view. -->
+    <!-- Translucent zero-preview theme for DirectBootHomeActivity (HOME router) so post-boot
+         HOME key passthrough never flashes a dark frame. -->
     <style name="Theme.TVBoot.Transition" parent="@android:style/Theme.Translucent.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>
@@ -13,6 +13,8 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
+    <!-- Opaque dark-stage theme for DirectBootStageActivity (cold boot) and TransitionPreviewActivity
+         so WindowManagerService immediately dismisses the OEM boot logo on cold boot. -->
     <style name="Theme.TVBoot.Preview" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@color/transition_bg</item>
         <item name="android:colorBackground">@color/transition_bg</item>

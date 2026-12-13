@@ -16,7 +16,10 @@ import android.util.Log;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
  * Receives TV boot broadcasts and provides shared target-app launch helpers.
@@ -35,6 +38,8 @@ public class BootReceiver extends BroadcastReceiver {
     private static final long FIRST_RUN_BOOT_WINDOW_MS = 180_000L;
 
     private static final AtomicBoolean SELF_HEAL_RUNNING = new AtomicBoolean(false);
+    private static final ExecutorService SYSTEM_CONFIG_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Pattern SAFE_SHELL_TOKEN = Pattern.compile("^[A-Za-z0-9._/$:-]+$");
     private static volatile long lastAutoLaunchTimeMs = 0L;
     private static volatile String lastAutoLaunchPackage = "";
 
@@ -272,6 +277,13 @@ public class BootReceiver extends BroadcastReceiver {
                 .apply();
     }
 
+    /**
+     * Strict whitelist check for package/component/settings tokens interpolated into local ADB shell commands.
+     */
+    public static boolean isSafeShellToken(String value) {
+        return !TextUtils.isEmpty(value) && SAFE_SHELL_TOKEN.matcher(value).matches();
+    }
+
     public static boolean isAccessibilityServiceEnabled(Context context) {
         String enabledServices = Settings.Secure.getString(
                 context.getContentResolver(),
@@ -283,7 +295,13 @@ public class BootReceiver extends BroadcastReceiver {
         String pkg = context.getPackageName();
         String full = pkg + "/" + BootAccessibilityService.class.getName();
         String shortName = pkg + "/.BootAccessibilityService";
-        return enabledServices.contains(full) || enabledServices.contains(shortName);
+        for (String part : enabledServices.split(":")) {
+            String trimmed = part != null ? part.trim() : "";
+            if (full.equals(trimmed) || shortName.equals(trimmed)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -338,18 +356,37 @@ public class BootReceiver extends BroadcastReceiver {
 
         String current = adb.runShell("settings get secure enabled_accessibility_services");
         String updated = mergeAccessibilityServices(current, pkg, serviceComponent);
+        if (!isSafeShellToken(updated)) {
+            throw new IllegalStateException("检测到异常的无障碍服务配置值，已中止写入");
+        }
 
         if (suppressNextAutoLaunch) {
             BootAccessibilityService.suppressNextAutoLaunch = true;
         }
-        adb.runShell("settings put secure enabled_accessibility_services '" + updated + "'");
-        adb.runShell("settings put secure accessibility_enabled 1");
+        try {
+            adb.runShell("settings put secure enabled_accessibility_services '" + updated + "'");
+            adb.runShell("settings put secure accessibility_enabled 1");
 
-        String verify = adb.runShell("settings get secure enabled_accessibility_services");
-        String shortComponent = pkg + "/.BootAccessibilityService";
-        if (TextUtils.isEmpty(verify)
-                || (!verify.contains(serviceComponent) && !verify.contains(shortComponent))) {
-            throw new IllegalStateException("系统未允许开启无障碍服务（当前值：" + verify + "）");
+            String verify = adb.runShell("settings get secure enabled_accessibility_services");
+            String shortComponent = pkg + "/.BootAccessibilityService";
+            boolean verified = false;
+            if (!TextUtils.isEmpty(verify)) {
+                for (String part : verify.split(":")) {
+                    String trimmed = part != null ? part.trim() : "";
+                    if (serviceComponent.equals(trimmed) || shortComponent.equals(trimmed)) {
+                        verified = true;
+                        break;
+                    }
+                }
+            }
+            if (!verified) {
+                throw new IllegalStateException("系统未允许开启无障碍服务（当前值：" + verify + "）");
+            }
+        } catch (Exception e) {
+            if (suppressNextAutoLaunch) {
+                BootAccessibilityService.suppressNextAutoLaunch = false;
+            }
+            throw e;
         }
     }
 
@@ -516,7 +553,7 @@ public class BootReceiver extends BroadcastReceiver {
         final Context appCtx = context.getApplicationContext();
         final String homeComponent = findHomeActivityComponent(appCtx, targetPackage);
 
-        new Thread(new Runnable() {
+        SYSTEM_CONFIG_EXECUTOR.execute(new Runnable() {
             @Override
             public void run() {
                 LocalAdbClient adb = null;
@@ -533,6 +570,8 @@ public class BootReceiver extends BroadcastReceiver {
                             adb.runShell("setprop persist.vt.use_home_pkg ''");
                         }
                         Log.i(TAG, "Cleared system boot properties");
+                    } else if (!isSafeShellToken(targetPackage)) {
+                        Log.w(TAG, "Skipping boot config sync for unsafe package token: " + targetPackage);
                     } else {
                         // Allow 3rd-party boot/accessibility processes on Android 14 Hisense TVs
                         adb.runShell("setprop persist.vt.hi_intercept_proc 0");
@@ -549,7 +588,7 @@ public class BootReceiver extends BroadcastReceiver {
                             Log.i(TAG, "Synced DirectBoot HOME for " + targetPackage
                                     + " (HOME=" + directBootHome
                                     + ", use_home_pkg=" + appCtx.getPackageName() + ")");
-                        } else if (!TextUtils.isEmpty(homeComponent)) {
+                        } else if (!TextUtils.isEmpty(homeComponent) && isSafeShellToken(homeComponent)) {
                             adb.runShell("setprop persist.vt.use_home_pkg " + targetPackage);
                             adb.runShell("cmd package set-home-activity " + homeComponent);
                             Log.i(TAG, "Synced native HOME for " + targetPackage
@@ -574,6 +613,6 @@ public class BootReceiver extends BroadcastReceiver {
                     }
                 }
             }
-        }).start();
+        });
     }
 }

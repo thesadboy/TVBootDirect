@@ -1,6 +1,7 @@
 package com.local.tvboot;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
@@ -60,23 +61,48 @@ public class BootAccessibilityService extends AccessibilityService {
         if (suppressNextAutoLaunch) {
             suppressNextAutoLaunch = false;
             BootReceiver.markCurrentBootHandled(this);
+            setWindowEventListening(false);
             Log.i(TAG, "AccessibilityService connected from in-app setup/self-heal, skipping auto-launch");
             return;
         }
         if (!BootReceiver.shouldAutoLaunchForCurrentBoot(this)) {
+            setWindowEventListening(false);
             Log.i(TAG, "AccessibilityService reconnected during same boot (app update/rebind), skipping boot overlay & auto-launch");
             return;
         }
         String target = BootReceiver.getTargetPackage(this);
         if (TextUtils.isEmpty(target)) {
             BootReceiver.markCurrentBootHandled(this);
+            setWindowEventListening(false);
             Log.i(TAG, "AccessibilityService connected, no target package configured yet");
             return;
         }
         BootReceiver.markCurrentBootHandled(this);
         Log.i(TAG, "AccessibilityService connected on new boot, dispatching " + target);
         launchTargetWithSeamlessOverlay(this, target);
+        if (!TransitionConfig.isEnabled(this)) {
+            setWindowEventListening(false);
+        }
         BootReceiver.syncSystemBootConfigAsync(this, target, null);
+    }
+
+    /**
+     * Dynamically enables TYPE_WINDOW_STATE_CHANGED delivery only during the short (~3s) boot
+     * transition overlay window, then disables event delivery (eventTypes=0) during normal TV
+     * usage so the system performs zero cross-process Binder wakeups while idle.
+     */
+    private void setWindowEventListening(boolean enabled) {
+        try {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info != null) {
+                int desired = enabled ? AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED : 0;
+                if (info.eventTypes != desired) {
+                    info.eventTypes = desired;
+                    setServiceInfo(info);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -124,13 +150,14 @@ public class BootAccessibilityService extends AccessibilityService {
                 return;
             }
 
-            long startClock = DirectBootStageActivity.sharedAnimStartMs;
+            long startClock = TransitionStageFactory.sharedAnimStartMs;
             if (startClock <= 0L || SystemClock.elapsedRealtime() - startClock > 15000L) {
                 startClock = SystemClock.elapsedRealtime();
-                DirectBootStageActivity.sharedAnimStartMs = startClock;
+                TransitionStageFactory.sharedAnimStartMs = startClock;
             }
 
-            FrameLayout stage = DirectBootStageActivity.buildTransitionStage(
+            setWindowEventListening(true);
+            FrameLayout stage = TransitionStageFactory.buildTransitionStage(
                     this, overlayAnimators, false, startClock);
 
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -245,6 +272,7 @@ public class BootAccessibilityService extends AccessibilityService {
         }
         waitingTargetPkg = null;
         dismissScheduled = false;
+        setWindowEventListening(false);
     }
 
     @Override

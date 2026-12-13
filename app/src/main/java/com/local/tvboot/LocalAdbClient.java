@@ -41,10 +41,12 @@ public class LocalAdbClient {
 
     private static final int ADB_VERSION = 0x01000000;
     private static final int MAX_DATA = 4096;
+    private static final int MAX_PACKET_LENGTH = 1024 * 1024;
     private static final int AUTH_TYPE_TOKEN = 1;
     private static final int AUTH_TYPE_SIGNATURE = 2;
     private static final int AUTH_TYPE_RSAPUBLICKEY = 3;
 
+    private static final Object KEY_LOCK = new Object();
     private static final byte[] SHA1_DIGEST_INFO_PREFIX = new byte[]{
             0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e,
             0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14
@@ -54,6 +56,7 @@ public class LocalAdbClient {
     private Socket socket;
     private DataInputStream in;
     private OutputStream out;
+    private int nextLocalId = 1;
 
     public LocalAdbClient(Context context) throws Exception {
         this.keyPair = loadOrCreateKeyPair(context);
@@ -92,7 +95,7 @@ public class LocalAdbClient {
     }
 
     public String runShell(String command) throws IOException {
-        int localId = 1;
+        int localId = nextLocalId++;
         sendPacket(A_OPEN, localId, 0, ("shell:" + command + "\0").getBytes(StandardCharsets.UTF_8));
 
         int remoteId = 0;
@@ -153,7 +156,13 @@ public class LocalAdbClient {
         int arg1 = header.getInt();
         int length = header.getInt();
         header.getInt(); // checksum
-        header.getInt(); // magic
+        int magic = header.getInt();
+        if (magic != (command ^ 0xffffffff)) {
+            throw new IOException("Invalid ADB packet magic: 0x" + Integer.toHexString(magic));
+        }
+        if (length < 0 || length > MAX_PACKET_LENGTH) {
+            throw new IOException("Invalid ADB packet length: " + length);
+        }
         byte[] data = new byte[length];
         if (length > 0) {
             in.readFully(data);
@@ -202,23 +211,30 @@ public class LocalAdbClient {
     }
 
     private static KeyPair loadOrCreateKeyPair(Context context) throws Exception {
-        File privFile = new File(context.getFilesDir(), "adb_key.priv");
-        File pubFile = new File(context.getFilesDir(), "adb_key.pub");
-        if (privFile.exists() && pubFile.exists()) {
-            byte[] privBytes = readFile(privFile);
-            byte[] pubBytes = readFile(pubFile);
-            KeyFactory kf = KeyFactory.getInstance("RSA");
-            return new KeyPair(
-                    kf.generatePublic(new X509EncodedKeySpec(pubBytes)),
-                    kf.generatePrivate(new PKCS8EncodedKeySpec(privBytes))
-            );
+        synchronized (KEY_LOCK) {
+            File dir = context.getApplicationContext().getFilesDir();
+            File privFile = new File(dir, "adb_key.priv");
+            File pubFile = new File(dir, "adb_key.pub");
+            if (privFile.exists() && pubFile.exists() && privFile.length() > 0 && pubFile.length() > 0) {
+                try {
+                    byte[] privBytes = readFile(privFile);
+                    byte[] pubBytes = readFile(pubFile);
+                    KeyFactory kf = KeyFactory.getInstance("RSA");
+                    return new KeyPair(
+                            kf.generatePublic(new X509EncodedKeySpec(pubBytes)),
+                            kf.generatePrivate(new PKCS8EncodedKeySpec(privBytes))
+                    );
+                } catch (Exception e) {
+                    Log.w(TAG, "Stored ADB key pair corrupted, regenerating: " + e.getMessage());
+                }
+            }
+            KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
+            gen.initialize(2048);
+            KeyPair kp = gen.generateKeyPair();
+            writeFileAtomically(privFile, kp.getPrivate().getEncoded());
+            writeFileAtomically(pubFile, kp.getPublic().getEncoded());
+            return kp;
         }
-        KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
-        gen.initialize(2048);
-        KeyPair kp = gen.generateKeyPair();
-        writeFile(privFile, kp.getPrivate().getEncoded());
-        writeFile(pubFile, kp.getPublic().getEncoded());
-        return kp;
     }
 
     private static byte[] readFile(File file) throws IOException {
@@ -234,9 +250,19 @@ public class LocalAdbClient {
         return data;
     }
 
-    private static void writeFile(File file, byte[] data) throws IOException {
-        try (FileOutputStream fos = new FileOutputStream(file)) {
+    private static void writeFileAtomically(File target, byte[] data) throws IOException {
+        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
             fos.write(data);
+            fos.getFD().sync();
+        }
+        if (!tmp.renameTo(target)) {
+            try (FileOutputStream fos = new FileOutputStream(target)) {
+                fos.write(data);
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
         }
     }
 

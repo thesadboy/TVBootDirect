@@ -2,6 +2,8 @@ package com.local.tvboot;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -32,7 +34,6 @@ import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -51,6 +52,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * TV-friendly dashboard to inspect ADB/accessibility status, one-click enable
@@ -264,12 +266,13 @@ public class MainActivity extends Activity {
         rowLaunch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (TextUtils.isEmpty(BootReceiver.getTargetPackage(MainActivity.this))) {
+                String target = BootReceiver.getTargetPackage(MainActivity.this);
+                if (TextUtils.isEmpty(target)) {
                     Toast.makeText(MainActivity.this,
                             "请先在右侧列表选择一个开机直达的桌面或应用", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                if (!BootReceiver.launchTargetApp(MainActivity.this)) {
+                if (!BootReceiver.launchPackage(MainActivity.this, target)) {
                     Toast.makeText(MainActivity.this,
                             "启动失败，请确认目标应用已安装", Toast.LENGTH_SHORT).show();
                 }
@@ -456,7 +459,9 @@ public class MainActivity extends Activity {
         appGridView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                showAppActionDialog(entries.get(position));
+                if (position >= 0 && position < entries.size()) {
+                    showAppActionDialog(entries.get(position));
+                }
             }
         });
 
@@ -473,6 +478,7 @@ public class MainActivity extends Activity {
 
         setContentView(frameRoot);
         runSplashAnimation(root, splashOverlay);
+        handleInstallCommitIntent(getIntent());
     }
 
     private View createSplashOverlay() {
@@ -551,6 +557,7 @@ public class MainActivity extends Activity {
         splashOverlay.postDelayed(new Runnable() {
             @Override
             public void run() {
+                if (!isUiAlive()) return;
                 contentRoot.animate()
                         .alpha(1f)
                         .setDuration(260)
@@ -561,6 +568,7 @@ public class MainActivity extends Activity {
                         .withEndAction(new Runnable() {
                             @Override
                             public void run() {
+                                if (!isUiAlive()) return;
                                 splashOverlay.setVisibility(View.GONE);
                                 if (!entries.isEmpty()) {
                                     appGridView.requestFocus();
@@ -583,12 +591,13 @@ public class MainActivity extends Activity {
         BootReceiver.syncDirectBootHomeComponent(this, target);
         boolean isLauncherTarget = !TextUtils.isEmpty(target)
                 && !TextUtils.isEmpty(BootReceiver.findHomeActivityComponent(this, target));
-        if (isLauncherTarget && TransitionConfig.isEnabled(this) && isAdbEnabled()) {
+        if (isLauncherTarget && isAdbEnabled()) {
             ResolveInfo currentHome = getPackageManager().resolveActivity(
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
             String currentHomePkg = (currentHome != null && currentHome.activityInfo != null)
                     ? currentHome.activityInfo.packageName : "";
-            if (!getPackageName().equals(currentHomePkg)) {
+            String expectedHomePkg = TransitionConfig.isEnabled(this) ? getPackageName() : target;
+            if (!expectedHomePkg.equals(currentHomePkg)) {
                 BootReceiver.syncSystemBootConfigAsync(this, target, null);
             }
         }
@@ -603,7 +612,9 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            refreshStatusUi();
+                            if (isUiAlive()) {
+                                refreshStatusUi();
+                            }
                         }
                     });
                 }
@@ -622,7 +633,7 @@ public class MainActivity extends Activity {
         }
         if (!isAdbEnabled()) {
             Toast.makeText(this,
-                    "检测到调试模式未开启，请先点击「开启 / 设置调试模式」打开 ADB 调试",
+                    "检测到调试模式未开启，请先点击左侧「ADB 调试」打开调试模式",
                     Toast.LENGTH_LONG).show();
             openDeveloperOptions();
             return;
@@ -677,6 +688,10 @@ public class MainActivity extends Activity {
     }
 
     private void refreshStatusUi() {
+        refreshStatusUi(true);
+    }
+
+    private void refreshStatusUi(boolean resort) {
         boolean adbOn = isAdbEnabled();
         boolean a11yOn = isAccessibilityServiceEnabled();
 
@@ -721,7 +736,9 @@ public class MainActivity extends Activity {
             targetPkgView.setText(targetPkg);
         }
 
-        sortEntries();
+        if (resort) {
+            sortAppList(entries, cachedTargetPkg);
+        }
         appCountView.setText("共 " + entries.size() + " 个");
         adapter.notifyDataSetChanged();
     }
@@ -735,10 +752,9 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private void sortEntries() {
-        final String targetPkg = BootReceiver.getTargetPackage(this);
+    private static void sortAppList(List<AppEntry> list, final String targetPkg) {
         final Collator collator = Collator.getInstance(Locale.getDefault());
-        Collections.sort(entries, new Comparator<AppEntry>() {
+        Collections.sort(list, new Comparator<AppEntry>() {
             @Override
             public int compare(AppEntry a, AppEntry b) {
                 boolean aTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(a.packageName);
@@ -754,10 +770,11 @@ public class MainActivity extends Activity {
     private void loadLaunchableApps() {
         final int seq = ++appsLoadSeq;
         final String targetPkg = BootReceiver.getTargetPackage(this);
+        final Context appCtx = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                PackageManager pm = getPackageManager();
+                PackageManager pm = appCtx.getPackageManager();
                 Set<String> homePackages = new HashSet<>();
                 List<ResolveInfo> homeList = pm.queryIntentActivities(
                         new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
@@ -781,7 +798,7 @@ public class MainActivity extends Activity {
                     for (ResolveInfo info : list) {
                         if (info.activityInfo == null) continue;
                         String pkg = info.activityInfo.packageName;
-                        if (getPackageName().equals(pkg) || found.containsKey(pkg)) continue;
+                        if (appCtx.getPackageName().equals(pkg) || found.containsKey(pkg)) continue;
                         String label = info.loadLabel(pm).toString();
                         Drawable icon = info.loadIcon(pm);
                         boolean appEnabled = info.activityInfo.applicationInfo.enabled;
@@ -790,26 +807,15 @@ public class MainActivity extends Activity {
                 }
 
                 final List<AppEntry> sorted = new ArrayList<>(found.values());
-                final Collator collator = Collator.getInstance(Locale.getDefault());
-                Collections.sort(sorted, new Comparator<AppEntry>() {
-                    @Override
-                    public int compare(AppEntry a, AppEntry b) {
-                        boolean aTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(a.packageName);
-                        boolean bTarget = !TextUtils.isEmpty(targetPkg) && targetPkg.equals(b.packageName);
-                        if (aTarget != bTarget) return aTarget ? -1 : 1;
-                        if (a.enabled != b.enabled) return a.enabled ? -1 : 1;
-                        if (a.isHome != b.isHome) return a.isHome ? -1 : 1;
-                        return collator.compare(a.label, b.label);
-                    }
-                });
+                sortAppList(sorted, targetPkg);
 
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        if (seq != appsLoadSeq || isFinishing()) return;
+                        if (seq != appsLoadSeq || !isUiAlive()) return;
                         entries.clear();
                         entries.addAll(sorted);
-                        refreshStatusUi();
+                        refreshStatusUi(false);
                     }
                 });
             }
@@ -1299,15 +1305,20 @@ public class MainActivity extends Activity {
             openDeveloperOptions();
             return;
         }
+        if (!BootReceiver.isSafeShellToken(item.packageName)) {
+            Toast.makeText(this, "包名格式异常，已取消操作", Toast.LENGTH_SHORT).show();
+            return;
+        }
         Toast.makeText(this, "正在通过本机 ADB 为 " + item.label + " 允许受限设置...",
                 Toast.LENGTH_SHORT).show();
 
+        final Context appCtx = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 LocalAdbClient adb = null;
                 try {
-                    adb = new LocalAdbClient(MainActivity.this);
+                    adb = new LocalAdbClient(appCtx);
                     adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
                     adb.runShell("appops set " + item.packageName + " ACCESS_RESTRICTED_SETTINGS allow");
                     String verify = adb.runShell("appops get " + item.packageName + " ACCESS_RESTRICTED_SETTINGS");
@@ -1319,6 +1330,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (!isUiAlive()) return;
                             Toast.makeText(MainActivity.this,
                                     item.label + " 已允许受限设置 ✅",
                                     Toast.LENGTH_SHORT).show();
@@ -1329,6 +1341,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (!isUiAlive()) return;
                             Toast.makeText(MainActivity.this,
                                     "允许受限设置失败：" + e.getMessage(),
                                     Toast.LENGTH_LONG).show();
@@ -1351,17 +1364,22 @@ public class MainActivity extends Activity {
             openDeveloperOptions();
             return;
         }
+        if (!BootReceiver.isSafeShellToken(item.packageName)) {
+            Toast.makeText(this, "包名格式异常，已取消操作", Toast.LENGTH_SHORT).show();
+            return;
+        }
         final boolean targetEnable = !item.enabled;
         final String actionName = targetEnable ? "启用" : "停用";
         Toast.makeText(this, "正在通过本机 ADB " + actionName + " " + item.label + "...",
                 Toast.LENGTH_SHORT).show();
 
+        final Context appCtx = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 LocalAdbClient adb = null;
                 try {
-                    adb = new LocalAdbClient(MainActivity.this);
+                    adb = new LocalAdbClient(appCtx);
                     adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
                     String cmd = targetEnable
                             ? "pm enable " + item.packageName
@@ -1369,14 +1387,15 @@ public class MainActivity extends Activity {
                     final String result = adb.runShell(cmd);
                     Log.i(TAG, "ADB " + cmd + " -> " + result);
 
+                    if (!targetEnable && item.packageName.equals(BootReceiver.getTargetPackage(appCtx))) {
+                        BootReceiver.setTargetPackage(appCtx, "");
+                        BootReceiver.syncSystemBootConfigAsync(appCtx, "", item.packageName);
+                    }
+
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (!targetEnable && item.packageName.equals(
-                                    BootReceiver.getTargetPackage(MainActivity.this))) {
-                                BootReceiver.setTargetPackage(MainActivity.this, "");
-                                BootReceiver.syncSystemBootConfigAsync(MainActivity.this, "", item.packageName);
-                            }
+                            if (!isUiAlive()) return;
                             loadLaunchableApps();
                             refreshStatusUi();
                             Toast.makeText(MainActivity.this,
@@ -1389,6 +1408,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (!isUiAlive()) return;
                             Toast.makeText(MainActivity.this,
                                     actionName + "失败：" + e.getMessage(),
                                     Toast.LENGTH_LONG).show();
@@ -1403,15 +1423,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private String findLabelForPackage(String pkg) {
-        for (AppEntry entry : entries) {
-            if (pkg.equals(entry.packageName)) {
-                return entry.label;
-            }
-        }
-        return pkg;
-    }
-
     private void enableViaLocalAdbAsync() {
         autoEnableInProgress = true;
         refreshStatusUi();
@@ -1419,20 +1430,22 @@ public class MainActivity extends Activity {
                 "正在尝试通过本机 ADB 开启无障碍，若弹出授权框请点击允许",
                 Toast.LENGTH_LONG).show();
 
+        final Context appCtx = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 LocalAdbClient adb = null;
                 try {
-                    adb = new LocalAdbClient(MainActivity.this);
+                    adb = new LocalAdbClient(appCtx);
                     adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
-                    BootReceiver.hardenAndEnableAccessibility(adb, MainActivity.this, true);
-                    BootReceiver.setAccessibilityDesired(MainActivity.this, true);
+                    BootReceiver.hardenAndEnableAccessibility(adb, appCtx, true);
+                    BootReceiver.setAccessibilityDesired(appCtx, true);
                     Log.i(TAG, "Enabled accessibility service via local ADB");
 
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (!isUiAlive()) return;
                             autoEnableInProgress = false;
                             refreshStatusUi();
                             Toast.makeText(MainActivity.this,
@@ -1444,6 +1457,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (!isUiAlive()) return;
                             autoEnableInProgress = false;
                             refreshStatusUi();
                             Toast.makeText(MainActivity.this,
@@ -1482,23 +1496,9 @@ public class MainActivity extends Activity {
         return BootReceiver.isAccessibilityServiceEnabled(this);
     }
 
-    private TextView createBadgeView() {
-        TextView tv = new TextView(this);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(12), dp(6), dp(12), dp(6));
-        return tv;
-    }
-
-    private void styleBadge(TextView badge, String text, boolean ok) {
-        badge.setText(text);
-        if (ok) {
-            badge.setTextColor(Color.parseColor("#4ADE80"));
-            badge.setBackground(createRoundedRect("#113322", "#22C55E", 20, 1));
-        } else {
-            badge.setTextColor(Color.parseColor("#F87171"));
-            badge.setBackground(createRoundedRect("#3B1518", "#EF4444", 20, 1));
-        }
+    private boolean isUiAlive() {
+        return !isFinishing()
+                && (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR1 || !isDestroyed());
     }
 
     private Button createActionButton(String text) {
@@ -1672,10 +1672,18 @@ public class MainActivity extends Activity {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setLayout(dp(500), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        final AtomicBoolean dialogDismissed = new AtomicBoolean(false);
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface d) {
+                dialogDismissed.set(true);
+            }
+        });
         dialog.show();
         closeBtn.requestFocus();
 
-        final Runnable runCheck = new Runnable() {
+        final Runnable[] runCheckHolder = new Runnable[1];
+        runCheckHolder[0] = new Runnable() {
             @Override
             public void run() {
                 statusView.setText("正在连接 GitHub 检查最新版本...");
@@ -1695,7 +1703,7 @@ public class MainActivity extends Activity {
                             runOnUiThread(new Runnable() {
                                 @Override
                                 public void run() {
-                                    if (!dialog.isShowing()) return;
+                                    if (!isUiAlive() || !dialog.isShowing()) return;
                                     if (hasUpdate) {
                                         statusView.setText("发现新版本：" + info.tagName);
                                         statusView.setTextColor(Color.parseColor("#38BDF8"));
@@ -1711,7 +1719,7 @@ public class MainActivity extends Activity {
                                                 @Override
                                                 public void onClick(View v) {
                                                     startUpdateDownloadAndInstall(
-                                                            dialog, info, statusView,
+                                                            dialog, dialogDismissed, info, statusView,
                                                             progressBar, progressText, primaryBtn);
                                                 }
                                             });
@@ -1729,7 +1737,7 @@ public class MainActivity extends Activity {
                             runOnUiThread(new Runnable() {
                                 @Override
                                 public void run() {
-                                    if (!dialog.isShowing()) return;
+                                    if (!isUiAlive() || !dialog.isShowing()) return;
                                     statusView.setText("检查更新失败：" + e.getMessage()
                                             + "\n请确认电视网络可访问 GitHub。");
                                     statusView.setTextColor(Color.parseColor("#FBBF24"));
@@ -1739,8 +1747,7 @@ public class MainActivity extends Activity {
                                     primaryBtn.setOnClickListener(new View.OnClickListener() {
                                         @Override
                                         public void onClick(View v) {
-                                            showCheckUpdateDialog();
-                                            dialog.dismiss();
+                                            runCheckHolder[0].run();
                                         }
                                     });
                                     primaryBtn.requestFocus();
@@ -1751,11 +1758,12 @@ public class MainActivity extends Activity {
                 }, "tvboot-check-update").start();
             }
         };
-        runCheck.run();
+        runCheckHolder[0].run();
     }
 
     private void startUpdateDownloadAndInstall(
             final Dialog dialog,
+            final AtomicBoolean cancelled,
             final AppUpdater.ReleaseInfo info,
             final TextView statusView,
             final ProgressBar progressBar,
@@ -1771,6 +1779,7 @@ public class MainActivity extends Activity {
         progressText.setVisibility(View.VISIBLE);
         progressText.setText("准备下载...");
 
+        final Context appCtx = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1778,13 +1787,13 @@ public class MainActivity extends Activity {
                     // On Android 8+, ensure unknown-sources install permission is granted.
                     // If local ADB is available, grant it silently so TV users don't get stuck.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            && !getPackageManager().canRequestPackageInstalls()) {
+                            && !appCtx.getPackageManager().canRequestPackageInstalls()) {
                         if (isAdbEnabled()) {
                             LocalAdbClient adb = null;
                             try {
-                                adb = new LocalAdbClient(MainActivity.this);
+                                adb = new LocalAdbClient(appCtx);
                                 adb.connect("127.0.0.1", LOCAL_ADB_PORT, 8000);
-                                adb.runShell("appops set " + getPackageName()
+                                adb.runShell("appops set " + appCtx.getPackageName()
                                         + " REQUEST_INSTALL_PACKAGES allow");
                             } catch (Exception ignored) {
                             } finally {
@@ -1796,14 +1805,14 @@ public class MainActivity extends Activity {
                     }
 
                     final File apkFile = AppUpdater.downloadApk(
-                            MainActivity.this, info.apkUrl, info.apkSize,
+                            appCtx, info.apkUrl, info.apkSize, cancelled,
                             new AppUpdater.ProgressListener() {
                                 @Override
                                 public void onProgress(final long downloaded, final long total) {
                                     runOnUiThread(new Runnable() {
                                         @Override
                                         public void run() {
-                                            if (!dialog.isShowing()) return;
+                                            if (!isUiAlive() || !dialog.isShowing()) return;
                                             if (total > 0) {
                                                 int pct = (int) Math.min(100, (downloaded * 100L) / total);
                                                 progressBar.setIndeterminate(false);
@@ -1824,28 +1833,45 @@ public class MainActivity extends Activity {
                                 }
                             });
 
+                    if (cancelled.get()) {
+                        return;
+                    }
+
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            && !getPackageManager().canRequestPackageInstalls()) {
+                            && !appCtx.getPackageManager().canRequestPackageInstalls()) {
                         runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
-                                if (!dialog.isShowing()) return;
-                                statusView.setText("安装包已下载，请先允许本应用「安装未知应用」后重试。");
+                                if (!isUiAlive() || !dialog.isShowing()) return;
+                                statusView.setText("安装包已下载，请先允许本应用「安装未知应用」，授权后再次点击安装。");
                                 statusView.setTextColor(Color.parseColor("#FBBF24"));
                                 primaryBtn.setEnabled(true);
-                                primaryBtn.setText("前往授权并安装");
+                                primaryBtn.setText("前往授权 / 立即安装");
                                 primaryBtn.setOnClickListener(new View.OnClickListener() {
                                     @Override
                                     public void onClick(View v) {
-                                        try {
-                                            Intent permIntent = new Intent(
-                                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                                    Uri.parse("package:" + getPackageName()));
-                                            startActivity(permIntent);
-                                        } catch (Exception ex) {
-                                            Toast.makeText(MainActivity.this,
-                                                    "无法打开授权页，请在系统设置中允许安装未知应用",
-                                                    Toast.LENGTH_LONG).show();
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                                                && !getPackageManager().canRequestPackageInstalls()) {
+                                            try {
+                                                Intent permIntent = new Intent(
+                                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                                        Uri.parse("package:" + getPackageName()));
+                                                startActivity(permIntent);
+                                            } catch (Exception ex) {
+                                                Toast.makeText(MainActivity.this,
+                                                        "无法打开授权页，请在系统设置中允许安装未知应用",
+                                                        Toast.LENGTH_LONG).show();
+                                            }
+                                            return;
+                                        }
+                                        if (apkFile.exists() && apkFile.length() > 0) {
+                                            commitDownloadedApkAsync(
+                                                    dialog, cancelled, apkFile, statusView,
+                                                    progressBar, primaryBtn);
+                                        } else {
+                                            startUpdateDownloadAndInstall(
+                                                    dialog, cancelled, info, statusView,
+                                                    progressBar, progressText, primaryBtn);
                                         }
                                     }
                                 });
@@ -1857,28 +1883,33 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (dialog.isShowing()) {
+                            if (isUiAlive() && dialog.isShowing()) {
                                 statusView.setText("下载完成，正在调起系统安装...");
                                 progressBar.setIndeterminate(true);
                             }
                         }
                     });
 
-                    AppUpdater.installApkWithPackageInstaller(MainActivity.this, apkFile);
+                    if (cancelled.get()) {
+                        return;
+                    }
+                    AppUpdater.installApkWithPackageInstaller(appCtx, apkFile);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (dialog.isShowing()) {
+                            if (isUiAlive() && dialog.isShowing()) {
                                 dialog.dismiss();
                             }
                         }
                     });
+                } catch (AppUpdater.DownloadCancelledException ignored) {
+                    Log.i(TAG, "Update download cancelled by user");
                 } catch (final Exception e) {
                     Log.e(TAG, "Update download/install failed", e);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (!dialog.isShowing()) return;
+                            if (!isUiAlive() || !dialog.isShowing()) return;
                             statusView.setText("更新失败：" + e.getMessage());
                             statusView.setTextColor(Color.parseColor("#F87171"));
                             progressBar.setVisibility(View.GONE);
@@ -1889,6 +1920,51 @@ public class MainActivity extends Activity {
                 }
             }
         }, "tvboot-download-update").start();
+    }
+
+    private void commitDownloadedApkAsync(
+            final Dialog dialog,
+            final AtomicBoolean cancelled,
+            final File apkFile,
+            final TextView statusView,
+            final ProgressBar progressBar,
+            final Button primaryBtn) {
+        primaryBtn.setEnabled(false);
+        statusView.setText("正在调起系统安装...");
+        statusView.setTextColor(Color.parseColor("#93C5FD"));
+        progressBar.setVisibility(View.VISIBLE);
+        progressBar.setIndeterminate(true);
+        final Context appCtx = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (cancelled.get()) return;
+                    AppUpdater.installApkWithPackageInstaller(appCtx, apkFile);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isUiAlive() && dialog.isShowing()) {
+                                dialog.dismiss();
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    Log.e(TAG, "Install downloaded APK failed", e);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isUiAlive() || !dialog.isShowing()) return;
+                            statusView.setText("安装调起失败：" + e.getMessage());
+                            statusView.setTextColor(Color.parseColor("#F87171"));
+                            progressBar.setVisibility(View.GONE);
+                            primaryBtn.setEnabled(true);
+                            primaryBtn.setText("重试安装");
+                        }
+                    });
+                }
+            }
+        }, "tvboot-commit-update").start();
     }
 
     private int dp(int value) {

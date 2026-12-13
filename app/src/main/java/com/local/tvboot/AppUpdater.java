@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Zero-dependency GitHub Releases updater using HttpURLConnection + Android PackageInstaller.
@@ -49,6 +50,12 @@ final class AppUpdater {
             this.releaseNotes = releaseNotes;
             this.apkUrl = apkUrl;
             this.apkSize = apkSize;
+        }
+    }
+
+    static final class DownloadCancelledException extends IOException {
+        DownloadCancelledException() {
+            super("下载已取消");
         }
     }
 
@@ -114,25 +121,23 @@ final class AppUpdater {
     }
 
     static File downloadApk(Context ctx, String apkUrl, long expectedSize,
-                            ProgressListener listener) throws Exception {
+                            AtomicBoolean cancelled, ProgressListener listener) throws Exception {
         if (TextUtils.isEmpty(apkUrl)) {
             throw new IOException("当前 Release 未附带 APK 文件");
         }
-        File outFile = new File(ctx.getCacheDir(), "tvboot_update.apk");
-        if (outFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            outFile.delete();
+        if (cancelled != null && cancelled.get()) {
+            throw new DownloadCancelledException();
         }
+        File outFile = new File(ctx.getCacheDir(), "tvboot_update.apk");
+        deleteQuietly(outFile);
         HttpURLConnection conn = openWithRedirects(apkUrl, "application/octet-stream");
         try {
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
                 throw new IOException("下载失败 (HTTP " + code + ")");
             }
-            long total = conn.getContentLengthLong();
-            if (total <= 0) {
-                total = expectedSize;
-            }
+            long contentLength = conn.getContentLengthLong();
+            long total = contentLength > 0 ? contentLength : expectedSize;
             long downloaded = 0;
             byte[] buf = new byte[16 * 1024];
             try (InputStream in = conn.getInputStream();
@@ -140,6 +145,9 @@ final class AppUpdater {
                 int n;
                 long lastNotify = 0;
                 while ((n = in.read(buf)) != -1) {
+                    if (cancelled != null && cancelled.get()) {
+                        throw new DownloadCancelledException();
+                    }
                     out.write(buf, 0, n);
                     downloaded += n;
                     long now = System.currentTimeMillis();
@@ -150,12 +158,29 @@ final class AppUpdater {
                 }
                 out.flush();
             }
+            long verifySize = contentLength > 0 ? contentLength : expectedSize;
+            if (verifySize > 0 && downloaded != verifySize) {
+                throw new IOException("安装包下载不完整，请重试");
+            }
+            if (downloaded <= 0) {
+                throw new IOException("安装包内容为空");
+            }
             if (listener != null) {
                 listener.onProgress(downloaded, total > 0 ? total : downloaded);
             }
             return outFile;
+        } catch (Exception e) {
+            deleteQuietly(outFile);
+            throw e;
         } finally {
             conn.disconnect();
+        }
+    }
+
+    private static void deleteQuietly(File file) {
+        if (file != null && file.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
         }
     }
 
