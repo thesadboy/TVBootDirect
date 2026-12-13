@@ -5,6 +5,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -24,6 +25,7 @@ import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 import java.util.List;
@@ -46,7 +48,7 @@ final class TransitionStageFactory {
             boolean withEntrance,
             long startClockMs) {
         FrameLayout root = new FrameLayout(ctx);
-        root.setBackgroundColor(Color.parseColor("#080C15"));
+        root.setBackgroundColor(Color.BLACK);
 
         String style = TransitionConfig.getStyle(ctx);
         if (TransitionConfig.STYLE_AURORA_WAVE.equals(style)) {
@@ -59,6 +61,8 @@ final class TransitionStageFactory {
             attachInfinityGlowStyle(ctx, root, outAnimators, withEntrance, startClockMs);
         } else if (TransitionConfig.STYLE_MINIMAL_PULSE.equals(style)) {
             attachMinimalPulseStyle(ctx, root, outAnimators, withEntrance, startClockMs);
+        } else if (TransitionConfig.STYLE_SYSTEM_BOOT_FRAME.equals(style)) {
+            attachSystemBootFrameStyle(ctx, root);
         } else {
             attachOrbitalGlowStyle(ctx, root, outAnimators, withEntrance, startClockMs);
         }
@@ -157,6 +161,20 @@ final class TransitionStageFactory {
                         pulseView.setProgress(p);
                     }
                 });
+    }
+
+    private static void attachSystemBootFrameStyle(Context ctx, FrameLayout root) {
+        Bitmap bitmap = SystemBootFrameLoader.loadLastFrameBitmap(ctx);
+        if (bitmap == null) {
+            return;
+        }
+        ImageView imageView = new ImageView(ctx);
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        imageView.setImageBitmap(bitmap);
+        root.addView(imageView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER));
     }
 
     private static void addStageAndLabel(
@@ -420,7 +438,7 @@ final class TransitionStageFactory {
 
             coreHaloPaint.setShader(new RadialGradient(
                     cx, cy, dpF(26f),
-                    new int[]{0x5538BDF8, 0x1E818CF8, 0x00080C15},
+                    new int[]{0x5538BDF8, 0x1E818CF8, 0x00000000},
                     new float[]{0f, 0.5f, 1f},
                     Shader.TileMode.CLAMP));
         }

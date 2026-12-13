@@ -596,7 +596,7 @@ public class MainActivity extends Activity {
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
             String currentHomePkg = (currentHome != null && currentHome.activityInfo != null)
                     ? currentHome.activityInfo.packageName : "";
-            String expectedHomePkg = TransitionConfig.isEnabled(this) ? getPackageName() : target;
+            String expectedHomePkg = getPackageName();
             if (!expectedHomePkg.equals(currentHomePkg)) {
                 BootReceiver.syncSystemBootConfigAsync(this, target, null);
             }
@@ -877,14 +877,17 @@ public class MainActivity extends Activity {
         final LinearLayout optionsContainer = new LinearLayout(this);
         optionsContainer.setOrientation(LinearLayout.VERTICAL);
 
-        final String[][] presets = new String[][]{
-                {TransitionConfig.STYLE_ORBITAL_GLOW, "流光星环"},
-                {TransitionConfig.STYLE_AURORA_WAVE, "星轨双环"},
-                {TransitionConfig.STYLE_SOUND_BARS, "律动声波"},
-                {TransitionConfig.STYLE_RIPPLE_RINGS, "静谧涟漪"},
-                {TransitionConfig.STYLE_INFINITY_GLOW, "光语矩阵"},
-                {TransitionConfig.STYLE_MINIMAL_PULSE, "极简呼吸"}
-        };
+        final List<String[]> presetList = new ArrayList<>();
+        presetList.add(new String[]{TransitionConfig.STYLE_ORBITAL_GLOW, "流光星环"});
+        presetList.add(new String[]{TransitionConfig.STYLE_AURORA_WAVE, "星轨双环"});
+        presetList.add(new String[]{TransitionConfig.STYLE_SOUND_BARS, "律动声波"});
+        presetList.add(new String[]{TransitionConfig.STYLE_RIPPLE_RINGS, "静谧涟漪"});
+        presetList.add(new String[]{TransitionConfig.STYLE_INFINITY_GLOW, "光语矩阵"});
+        presetList.add(new String[]{TransitionConfig.STYLE_MINIMAL_PULSE, "极简呼吸"});
+        if (SystemBootFrameLoader.isAvailable(this)) {
+            presetList.add(new String[]{TransitionConfig.STYLE_SYSTEM_BOOT_FRAME, "系统开机画面"});
+        }
+        final String[][] presets = presetList.toArray(new String[0][]);
         final Button[] presetButtons = new Button[presets.length];
         final Button btnEditText = createDialogButton("");
 
@@ -898,7 +901,7 @@ public class MainActivity extends Activity {
                 toggleSwitch.setChecked(enabled);
                 desc.setText(enabled
                         ? "当前状态：已开启 · 效果：" + TransitionConfig.getStyleLabel(currentStyle)
-                        : "当前状态：已关闭 · 冷启动将不显示过渡动画（按返回键退出）");
+                        : "当前状态：已关闭 · 冷启动将静默跳过自带桌面，直接进入目标桌面（按返回键退出）");
                 desc.setTextColor(enabled ? Color.parseColor("#86EFAC") : Color.parseColor("#FCA5A5"));
                 optionsContainer.setVisibility(enabled ? View.VISIBLE : View.GONE);
 
@@ -909,8 +912,14 @@ public class MainActivity extends Activity {
                     presetButtons[i].setTextColor(selected ? Color.parseColor("#38BDF8") : Color.WHITE);
                 }
 
-                String displayLabel = TextUtils.isEmpty(labelText) ? "（不显示文字）" : labelText;
-                btnEditText.setText("✎ 启动提示文字：" + displayLabel);
+                boolean isSystemBootFrame = TransitionConfig.STYLE_SYSTEM_BOOT_FRAME.equals(currentStyle);
+                if (isSystemBootFrame) {
+                    btnEditText.setVisibility(View.GONE);
+                } else {
+                    btnEditText.setVisibility(View.VISIBLE);
+                    String displayLabel = TextUtils.isEmpty(labelText) ? "（不显示文字）" : labelText;
+                    btnEditText.setText("✎ 启动提示文字：" + displayLabel);
+                }
             }
         };
 
@@ -930,6 +939,9 @@ public class MainActivity extends Activity {
             btnPreset.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    if (TransitionConfig.STYLE_SYSTEM_BOOT_FRAME.equals(styleKey)) {
+                        SystemBootFrameLoader.prewarmCacheAsync(MainActivity.this);
+                    }
                     TransitionConfig.setStyle(MainActivity.this, styleKey);
                     refreshStatusUi();
                     updateDialogUi.run();

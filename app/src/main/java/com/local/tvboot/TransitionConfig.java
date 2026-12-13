@@ -23,6 +23,7 @@ public final class TransitionConfig {
     public static final String STYLE_RIPPLE_RINGS = "ripple_rings";
     public static final String STYLE_INFINITY_GLOW = "infinity_glow";
     public static final String STYLE_MINIMAL_PULSE = "minimal_pulse";
+    public static final String STYLE_SYSTEM_BOOT_FRAME = "system_boot_frame";
 
     private TransitionConfig() {
     }
@@ -45,11 +46,6 @@ public final class TransitionConfig {
 
     public static void setEnabled(Context context, boolean enabled) {
         getPrefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
-        String target = BootReceiver.getTargetPackage(context);
-        BootReceiver.syncDirectBootHomeComponent(context, target);
-        if (!TextUtils.isEmpty(target)) {
-            BootReceiver.syncSystemBootConfigAsync(context, target, null);
-        }
     }
 
     public static String getStyle(Context context) {
@@ -59,7 +55,8 @@ public final class TransitionConfig {
                 || STYLE_SOUND_BARS.equals(style)
                 || STYLE_RIPPLE_RINGS.equals(style)
                 || STYLE_INFINITY_GLOW.equals(style)
-                || STYLE_MINIMAL_PULSE.equals(style)) {
+                || STYLE_MINIMAL_PULSE.equals(style)
+                || STYLE_SYSTEM_BOOT_FRAME.equals(style)) {
             return style;
         }
         return STYLE_ORBITAL_GLOW;
@@ -97,6 +94,7 @@ public final class TransitionConfig {
         if (STYLE_RIPPLE_RINGS.equals(style)) return "静谧涟漪";
         if (STYLE_INFINITY_GLOW.equals(style)) return "光语矩阵";
         if (STYLE_MINIMAL_PULSE.equals(style)) return "极简呼吸";
+        if (STYLE_SYSTEM_BOOT_FRAME.equals(style)) return "系统开机画面";
         return "流光星环";
     }
 }

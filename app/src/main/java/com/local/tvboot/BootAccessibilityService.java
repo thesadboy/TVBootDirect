@@ -211,7 +211,10 @@ public class BootAccessibilityService extends AccessibilityService {
             if (pkg != null && waitingTargetPkg.contentEquals(pkg)) {
                 dismissScheduled = true;
                 long elapsed = SystemClock.elapsedRealtime() - overlayAttachedElapsedMs;
-                long remainingMin = Math.max(0L, MIN_OVERLAY_VISIBLE_MS - elapsed);
+                boolean isSystemFrame = TransitionConfig.STYLE_SYSTEM_BOOT_FRAME.equals(
+                        TransitionConfig.getStyle(this));
+                long minVisibleMs = isSystemFrame ? TARGET_PAINT_GRACE_MS : MIN_OVERLAY_VISIBLE_MS;
+                long remainingMin = Math.max(0L, minVisibleMs - elapsed);
                 long delayMs = Math.max(TARGET_PAINT_GRACE_MS, remainingMin);
                 Log.i(TAG, "Target window appeared (" + waitingTargetPkg
                         + ", elapsed=" + elapsed + "ms), scheduling fade-out in " + delayMs + "ms");

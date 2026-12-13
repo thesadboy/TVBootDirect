@@ -230,10 +230,10 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     /**
-     * Enables DirectBootHomeActivity only when a launcher target package is configured
-     * AND transition animation is enabled, so installing the app, clearing the target,
-     * selecting a regular non-launcher app, or turning off transition animation never
-     * hijacks HOME/boot.
+     * Enables DirectBootHomeActivity whenever a launcher target package is configured,
+     * so cold boot always bypasses JuHaoKan (whether transition animation is enabled or
+     * running in silent black-screen fast-launch mode), while installing the app, clearing
+     * the target, or selecting a regular non-launcher app never hijacks HOME/boot.
      */
     public static void syncDirectBootHomeComponent(Context context, String targetPackage) {
         if (!isUserUnlocked(context)) {
@@ -241,9 +241,8 @@ public class BootReceiver extends BroadcastReceiver {
         }
         try {
             ComponentName component = new ComponentName(context, DirectBootHomeActivity.class);
-            boolean isLauncherTarget = !TextUtils.isEmpty(targetPackage)
+            boolean shouldEnable = !TextUtils.isEmpty(targetPackage)
                     && !TextUtils.isEmpty(findHomeActivityComponent(context, targetPackage));
-            boolean shouldEnable = isLauncherTarget && TransitionConfig.isEnabled(context);
             int desiredState = shouldEnable
                     ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                     : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
@@ -558,11 +557,12 @@ public class BootReceiver extends BroadcastReceiver {
     /**
      * Synchronizes system boot/STR/HOME properties via local ADB.
      *
-     * When transition animation is enabled, sets DirectBootHomeActivity (directBootAware=true,
-     * transparent two-activity split) as both system HOME and Hisense's persist.vt.use_home_pkg.
-     * This ensures cold boot ALWAYS bypasses JuHaoKan (without disabling JuHaoKan or breaking
-     * AI SmartImages) and stays 100% resilient against any memory cleaner, forceStopPackage,
-     * or sudden power loss.
+     * Whenever a launcher target is configured, sets DirectBootHomeActivity (directBootAware=true,
+     * transparent two-activity split) as both system HOME and Hisense's persist.vt.use_home_pkg,
+     * and sets Hisense's STR startup key to HOME. This ensures cold boot and STR wakeup ALWAYS
+     * bypass JuHaoKan (without disabling JuHaoKan or breaking AI SmartImages) regardless of whether
+     * transition animation is enabled or in silent mode, and stays 100% resilient against any
+     * memory cleaner, forceStopPackage, or sudden power loss.
      */
     public static void syncSystemBootConfigAsync(
             final Context context,
@@ -649,8 +649,7 @@ public class BootReceiver extends BroadcastReceiver {
                 // Native STR standby-wakeup boot target (works for any app)
                 adb.runShell("setprop persist.sys.boot.source_pkg " + targetPackage);
 
-                boolean transitionEnabled = TransitionConfig.isEnabled(appCtx);
-                if (transitionEnabled && !TextUtils.isEmpty(homeComponent)) {
+                if (!TextUtils.isEmpty(homeComponent)) {
                     syncDirectBootHomeComponent(appCtx, targetPackage);
                     String directBootHome = appCtx.getPackageName() + "/"
                             + DirectBootHomeActivity.class.getName();
@@ -665,14 +664,6 @@ public class BootReceiver extends BroadcastReceiver {
                     Log.i(TAG, "Synced DirectBoot HOME for " + targetPackage
                             + " (HOME=" + directBootHome
                             + ", use_home_pkg=" + appCtx.getPackageName() + ")");
-                } else if (!TextUtils.isEmpty(homeComponent) && isSafeShellToken(homeComponent)) {
-                    adb.runShell("setprop persist.vt.use_home_pkg " + targetPackage);
-                    adb.runShell("cmd package set-home-activity " + homeComponent);
-                    if (hasHisenseTileTransition) {
-                        adb.runShell("settings put system " + HISENSE_STR_STARTUP_PKG_KEY + " HOME");
-                    }
-                    Log.i(TAG, "Synced native HOME for " + targetPackage
-                            + " (HOME=" + homeComponent + ")");
                 } else {
                     // Regular non-launcher target: never hijack system HOME key
                     syncDirectBootHomeComponent(appCtx, targetPackage);

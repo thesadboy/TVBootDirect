@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="transition_bg">#080C15</color>
+    <color name="transition_bg">#000000</color>
 
     <!-- Translucent zero-preview theme for DirectBootHomeActivity (HOME router) so post-boot
          HOME key passthrough never flashes a dark frame. -->

@@ -16,8 +16,7 @@
       --ink-3: #8C8A83;
       --line: rgba(20, 20, 19, 0.09);
       --line-strong: rgba(20, 20, 19, 0.16);
-      --warn: #B45309;
-      --max: 1040px;
+      --max: clamp(1040px, 82vw, 1280px);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -42,7 +41,7 @@
     .wrap {
       max-width: var(--max);
       margin: 0 auto;
-      padding: 0 32px;
+      padding: 0 clamp(24px, 4vw, 48px);
     }
 
     /* Navigation */
@@ -115,18 +114,18 @@
     }
 
     .hero h1 {
-      font-size: clamp(36px, 5.2vw, 56px);
+      font-size: clamp(36px, 4.6vw, 60px);
       font-weight: 650;
       line-height: 1.12;
       letter-spacing: -0.035em;
-      max-width: 720px;
+      max-width: 780px;
       margin: 0 auto 20px;
     }
 
     .hero-lead {
-      font-size: 16.5px;
+      font-size: clamp(15.5px, 1.3vw, 17.5px);
       color: var(--ink-2);
-      max-width: 540px;
+      max-width: 580px;
       margin: 0 auto 32px;
       line-height: 1.7;
     }
@@ -177,14 +176,58 @@
       color: var(--ink);
     }
 
+    .hero-meta {
+      margin-top: 22px;
+      font-size: 12.5px;
+      color: var(--ink-3);
+      letter-spacing: 0.02em;
+    }
+
     /* TV Showcase Stage */
     .stage-section {
-      padding: 12px 0 84px;
+      padding: 8px 0 88px;
     }
 
     .tv-stage {
-      max-width: 860px;
+      max-width: min(1020px, 100%);
       margin: 0 auto;
+    }
+
+    .stage-mode-bar {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--bg-pill);
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: 13px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease;
+    }
+
+    .mode-btn:hover {
+      color: var(--ink);
+    }
+
+    .mode-btn.active {
+      background: #FFFFFF;
+      color: var(--ink);
+      font-weight: 550;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     }
 
     .tv-bezel {
@@ -204,15 +247,34 @@
       width: 100%;
       height: 100%;
       border-radius: 8px;
-      background: #070B13;
+      background: #000000;
       overflow: hidden;
       position: relative;
     }
 
-    .tv-screen canvas {
+    .tv-screen canvas,
+    .tv-screen img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       display: block;
+      transition: opacity .22s ease;
+    }
+
+    .tv-screen img {
+      object-fit: cover;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tv-screen.show-ui canvas {
+      opacity: 0;
+    }
+
+    .tv-screen.show-ui img {
+      opacity: 1;
+      pointer-events: auto;
     }
 
     .tv-chin {
@@ -235,6 +297,27 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
+      min-height: 40px;
+    }
+
+    .tv-controls.hidden {
+      display: none;
+    }
+
+    .tv-controls.centered {
+      justify-content: center;
+    }
+
+    .ui-caption {
+      display: none;
+      margin-top: 20px;
+      text-align: center;
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+
+    .ui-caption.visible {
+      display: block;
     }
 
     .preset-tabs {
@@ -244,6 +327,7 @@
       padding: 4px;
       border-radius: 999px;
       background: var(--bg-pill);
+      max-width: 100%;
     }
 
     .preset-btn {
@@ -255,6 +339,8 @@
       padding: 6px 14px;
       border-radius: 999px;
       cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
       transition: background .15s ease, color .15s ease;
     }
 
@@ -275,6 +361,10 @@
       gap: 8px;
       font-size: 12.5px;
       color: var(--ink-3);
+    }
+
+    .label-editor.hidden {
+      display: none;
     }
 
     .label-editor input {
@@ -305,8 +395,8 @@
 
     .models-layout {
       display: grid;
-      grid-template-columns: 260px 1fr;
-      gap: 40px;
+      grid-template-columns: clamp(260px, 26vw, 350px) 1fr;
+      gap: clamp(32px, 4.5vw, 72px);
       align-items: baseline;
     }
 
@@ -359,8 +449,8 @@
 
     .split {
       display: grid;
-      grid-template-columns: 300px minmax(0, 1fr);
-      gap: 64px;
+      grid-template-columns: clamp(280px, 26vw, 360px) minmax(0, 1fr);
+      gap: clamp(44px, 5.5vw, 88px);
       align-items: start;
     }
 
@@ -414,6 +504,7 @@
       font-size: 14.5px;
       color: var(--ink-2);
       line-height: 1.75;
+      max-width: 64ch;
     }
 
     /* Setup Steps */
@@ -456,12 +547,6 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 13px;
       color: var(--ink-3);
-    }
-
-    .step-key {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--warn);
     }
 
     .step-item h3 {
@@ -519,6 +604,7 @@
       font-size: 14.3px;
       color: var(--ink-2);
       line-height: 1.78;
+      max-width: 66ch;
     }
 
     code {
@@ -528,18 +614,6 @@
       padding: 2px 6px;
       border-radius: 4px;
       color: var(--ink);
-    }
-
-    pre {
-      margin-top: 12px;
-      padding: 14px 16px;
-      border-radius: 8px;
-      background: #141519;
-      color: #E4E4E7;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px;
-      overflow-x: auto;
-      line-height: 1.6;
     }
 
     /* Footer */
@@ -572,6 +646,13 @@
       .hero { padding: 56px 0 32px; }
       .stage-section { padding: 8px 0 56px; }
       .tv-controls { justify-content: center; }
+      .preset-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .preset-tabs::-webkit-scrollbar { display: none; }
       .models-layout,
       .split { grid-template-columns: 1fr; gap: 28px; }
       .split-head { position: static; }
@@ -607,7 +688,7 @@
         <div class="hero-eyebrow">海信电视第三方桌面开机助手</div>
         <h1>按下电源，直接进你的桌面。</h1>
         <p class="hero-lead">
-          冷启动、待机唤醒与遥控器主页键一次打通。免停用聚好看、完整保留 AI 识图，纯原生编写、免 Root、无广告。
+          冷启动、待机唤醒与遥控器主页键一次打通。保留原厂系统功能与 AI 识图，纯原生编写、免 Root、无广告。
         </p>
         <div class="hero-actions">
           <a id="download-btn" class="btn-download" href="https://github.com/thesadboy/TVBootDirect/releases/latest" target="_blank" rel="noopener">
@@ -616,21 +697,30 @@
           </a>
           <a class="btn-text" href="#guide">查看配置步骤 →</a>
         </div>
+        <div class="hero-meta">免 Root · 纯原生 ~330 KB · Android 11 / 14 · 开源免费</div>
       </div>
     </section>
 
-    <!-- Live TV Preview -->
+    <!-- Live TV Preview & App UI Showcase -->
     <section id="preview" class="stage-section">
       <div class="wrap">
         <div class="tv-stage">
-          <div class="tv-bezel" aria-label="开机过渡动画实时预览">
-            <div class="tv-screen">
+          <div class="stage-mode-bar">
+            <div class="mode-switch" role="tablist" aria-label="电视展示模式">
+              <button class="mode-btn active" data-mode="preview" aria-selected="true">开机过渡预览</button>
+              <button class="mode-btn" data-mode="ui" aria-selected="false">应用界面</button>
+            </div>
+          </div>
+
+          <div class="tv-bezel" aria-label="开机直达电视端演示">
+            <div id="tv-screen" class="tv-screen">
               <canvas id="tv-canvas"></canvas>
+              <img id="tv-screenshot" src="./app-ui.png" alt="开机直达电视端应用主界面截图" loading="lazy" />
             </div>
             <div class="tv-chin"><span class="tv-led"></span></div>
           </div>
 
-          <div class="tv-controls">
+          <div id="tv-controls" class="tv-controls">
             <div class="preset-tabs" role="tablist" aria-label="内置开机过渡动画">
               <button class="preset-btn active" data-style="orbital_glow">流光星环</button>
               <button class="preset-btn" data-style="aurora_wave">星轨双环</button>
@@ -638,11 +728,16 @@
               <button class="preset-btn" data-style="ripple_rings">静谧涟漪</button>
               <button class="preset-btn" data-style="infinity_glow">光语矩阵</button>
               <button class="preset-btn" data-style="minimal_pulse">极简呼吸</button>
+              <button class="preset-btn" data-style="system_boot_frame">系统开机画面</button>
             </div>
-            <div class="label-editor">
+            <div id="label-editor" class="label-editor">
               <label for="preview-label">提示文字</label>
               <input id="preview-label" type="text" value="启动中" maxlength="16" placeholder="留空仅显动画" />
             </div>
+          </div>
+
+          <div id="ui-caption" class="ui-caption">
+            海信 98U7N 实机截图 · 双栏大屏遥控器交互，自动识别桌面应用并置顶开机目标
           </div>
         </div>
       </div>
@@ -680,40 +775,40 @@
           <div class="row">
             <div class="row-idx">01</div>
             <div>
-              <h3>免停用聚好看，冷启直接进你的桌面</h3>
-              <p>通过透明 HOME 路由页与不透明冷启动动画页双 Activity 拆分，<strong>无需停用海信自带「聚好看」</strong>即可在冷启动时直接跳过聚好看、播完过渡动画后平滑渐隐进第三方桌面，完整保留 AI 识图等原厂功能；日常按主页键同样零闪烁直达，且普通应用作目标时不接管主页键。</p>
+              <h3>冷启、待机唤醒与主页键全链路直达</h3>
+              <p>不改动系统自带应用，完整保留 AI 识图等原厂特性。断电冷启动、遥控器待机唤醒（STR）与日常主页键均可直接进入第三方桌面，零闪烁切换；选择普通应用作为开机目标时不影响系统主页键。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">02</div>
             <div>
-              <h3>自动处理 Android 14 受限权限与启动拦截</h3>
-              <p>通过本机 ADB 一键放行 <code>ACCESS_RESTRICTED_SETTINGS</code>，解除海信 Android 14 开机进程拦截并同步原生待机唤醒属性 <code>persist.sys.boot.source_pkg</code>；应用列表还支持帮其他侧载桌面或工具一键解锁受限设置。</p>
+              <h3>本机 ADB 一键配置与 Android 14 适配</h3>
+              <p>通过电视本机 ADB 自动完成无障碍开启、Android 13/14 受限设置放行（<code>ACCESS_RESTRICTED_SETTINGS</code>）、开机进程白名单与系统启动配置同步；应用列表同时支持为其他侧载桌面或工具一键解锁受限设置。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">03</div>
             <div>
-              <h3>抗内存清理与开机瞬间自愈</h3>
-              <p>开启无障碍时自动加入电池优化白名单并去重系统无障碍配置；即使被海信小聚或清理工具强杀导致无障碍被抹除、开机广播被关闭，下次开机解锁或按主页键仍会自动唤醒并静默恢复，不再卡死在自带桌面。</p>
+              <h3>抗内存清理与自动自愈</h3>
+              <p>自动加入电池优化白名单并去重系统无障碍配置；即使系统清理工具强杀进程、重置无障碍或覆盖升级应用，下次开机解锁、按主页键或升级完成时都会自动恢复相关配置并静默自愈。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">04</div>
             <div>
-              <h3>6 套 60fps 过渡动画，无缝遮盖冷启黑屏</h3>
-              <p>内置 6 套暗色纯代码动画与扫光流光提示文字，结合无障碍悬浮层相位锁帧渐隐淡出，彻底消除第三方桌面冷启动黑屏；支持独立开关、自定义文字（默认「启动中」）与应用内实时预览。</p>
+              <h3>纯黑 60fps 过渡动效与系统开机画面衔接</h3>
+              <p>内置 6 套纯黑底色 60fps 动效与扫光提示文字，结合无障碍悬浮层相位锁帧平滑渐隐，消除冷启动黑屏；支持自动读取当前电视的「系统开机画面」尾帧实现原厂级无缝衔接，也支持关闭动画纯黑极速直达。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">05</div>
             <div>
-              <h3>桌面识别、停用保护与一键在线更新</h3>
-              <p>双栏大屏界面自动识别并标记桌面类应用，已设定的开机目标置顶呈现；支持本机 ADB 快捷停用/启用应用，停用桌面类应用时提供二次确认并保留「桌面 · 已停用」标记；目标桌面被卸载时自动清理回落。内置检查更新支持中断取消与完整性校验，下载后直接调起系统安装。</p>
+              <h3>桌面识别、应用管理与在线更新</h3>
+              <p>双栏大屏界面自动识别并标记桌面类应用，开机目标置顶呈现；支持本机 ADB 快捷停用/启用应用（停用桌面应用提供二次确认），目标桌面被外部卸载时自动清理回落；内置检查更新支持中断取消、完整性校验与系统原生安装。</p>
             </div>
           </div>
 
@@ -721,7 +816,7 @@
             <div class="row-idx">06</div>
             <div>
               <h3>纯原生零开销，平时零唤醒不劫持按键</h3>
-              <p>纯 Java + Android SDK 编写，不申请悬浮窗等冗余权限，也不监听全局遥控器按键（避免海信电视方向键连跳）；无障碍服务仅在开机过渡遮罩的几秒内监听窗口事件，进入桌面后自动将事件监听置零，平时零开销、无广告、无联网统计。</p>
+              <p>纯 Java + Android SDK 编写，不申请冗余权限，也不监听全局遥控器按键（避免方向键连跳）；无障碍服务仅在开机过渡遮罩期间短暂监听窗口事件，进入桌面后自动将事件监听置零，平时零开销、无广告、无联网统计。</p>
             </div>
           </div>
         </div>
@@ -733,7 +828,7 @@
       <div class="wrap">
         <div class="section-head-center">
           <h2>三步完成配置</h2>
-          <p>无需停用「聚好看」，也不再强要求手动配置小聚开机自启，一次配置即自动生效。</p>
+          <p>安装即用，无需改动系统自带应用，一次配置自动生效。</p>
         </div>
 
         <div class="steps-grid">
@@ -757,8 +852,8 @@
             <div class="step-top">
               <span class="step-num">03</span>
             </div>
-            <h3>选择目标桌面与过渡动画</h3>
-            <p>在右侧应用网格中选中目标桌面或应用并设为开机直达目标；在左侧栏「开机过渡动画」可随时开关动效、切换 6 套样式、自定义文字并实时预览。<strong>全程无需停用聚好看</strong>，原厂 AI 识图等特性完整保留。</p>
+            <h3>选择目标桌面与过渡效果</h3>
+            <p>在右侧应用网格中选中目标桌面或应用并设为开机直达目标；在左侧栏「开机过渡动画」可切换 6 套纯黑动效、选用「系统开机画面」无缝衔接、自定义文字并实时预览，也可关闭动效纯黑极速直达。</p>
           </div>
         </div>
       </div>
@@ -774,38 +869,30 @@
 
         <div class="faq-rows">
           <details open>
-            <summary>还需要停用「聚好看」吗？会影响 AI 识图吗？</summary>
+            <summary>会影响电视原厂功能吗？卸载后能正常还原吗？</summary>
             <div class="faq-ans">
-              <strong>不需要停用聚好看，也不会影响 AI 识图。</strong>新版通过 Direct Boot 透明 HOME 路由与不透明过渡页拆分，冷启动会直接跳过聚好看并播放过渡动画，随后无缝渐隐进入第三方桌面。如果你在老版本中曾手动停用过聚好看，升级后可在应用列表找到标记为「桌面 · 已停用」的聚好看重新启用。
+              不会。软件不改动也不停用系统自带应用，AI 识图等原厂功能全部完整保留。直接卸载本应用后，系统会自动无缝回落到原厂桌面，重启、待机唤醒与主页键均完全正常；如需一并清空启动配置，可在卸载前点击应用内的 <strong>「取消开机直达」</strong>。
             </div>
           </details>
 
           <details>
-            <summary>直接卸载「开机直达」，会导致电视进不了桌面吗？</summary>
+            <summary>系统清理内存后，开机直达还会正常生效吗？</summary>
             <div class="faq-ans">
-              不会。因为全程没有停用聚好看，直接卸载后海信系统找不到已卸载的包会自动无缝回落到原厂自带桌面，重启与主页键完全正常。如需一并清空待机唤醒等系统持久属性彻底恢复出厂状态，建议<strong>卸载前先在应用内点击「取消开机直达」</strong>；如果已经直接卸载，也可通过 ADB 一键清理：
-              <pre>adb shell "setprop persist.sys.boot.source_pkg ''; setprop persist.vt.use_home_pkg ''; setprop persist.vt.hi_intercept_proc 1"</pre>
-            </div>
-          </details>
-
-          <details>
-            <summary>用海信小聚清理内存后还能正常开机直达吗？还需要手动开开机自启吗？</summary>
-            <div class="faq-ans">
-              正常使用第三方桌面并开启过渡动画时，<strong>不再强要求</strong>去小聚助手手动开「开机启动」权限。即使清理工具强行停止了进程并导致无障碍被系统关闭，下次冷启动或按主页键仍会无条件唤醒本应用，在解锁瞬间自动恢复广播组件并静默自愈无障碍服务。如果平时关闭了过渡动画或目标是普通 App，则仍建议在小聚助手顺手开启开机自启多加一层兜底。
+              会。目标为第三方桌面时，即便进程被系统清理工具强杀或无障碍被重置，下次冷启动或按主页键仍会自动唤醒并静默恢复相关配置；若开机目标为普通非桌面应用，建议在系统权限管理中开启开机自启动多一层兜底。
             </div>
           </details>
 
           <details>
             <summary>配置完成后，电视的 ADB 调试需要一直开着吗？</summary>
             <div class="faq-ans">
-              不强制。配置完成后，冷启动跳过聚好看、待机唤醒、主页键与开机过渡动画均已持久化，关闭 ADB 调试仍可照常使用；仅在被强杀后需要静默自愈无障碍、更换/取消目标或停用/启用应用时才会用到本机 ADB，家庭内网环境下保持开启更省心。
+              不强制。配置完成后，冷启动直达、待机唤醒、主页键与过渡效果均已持久化，关闭 ADB 调试仍可照常使用；仅在更改/取消目标、停用/启用应用或被清理后静默自愈无障碍时会用到本机 ADB，家庭内网环境下保持开启更省心。
             </div>
           </details>
 
           <details>
             <summary>为什么不需要开启第三方桌面自带的“主页键无障碍”？</summary>
             <div class="faq-ans">
-              部分第三方桌面通过全局按键拦截型无障碍来接管主页键，在海信 Android 14 上容易引起方向键连跳。本应用在系统层直接完成 HOME 与海信桌面属性对接，且无障碍服务平时不监听按键、空闲时事件监听置零，无需再开启第三方按键无障碍。
+              部分第三方桌面通过全局按键拦截型无障碍来接管主页键，在海信 Android 14 上容易引起方向键连跳。本应用在系统层直接完成 HOME 路由对接，且无障碍服务平时不监听按键、空闲时事件监听置零，无需再开启第三方按键无障碍。
             </div>
           </details>
         </div>
@@ -846,13 +933,47 @@
         .catch(function () {});
     })();
 
-    // Live 60fps TV preview canvas mirroring all 6 real built-in animations
+    // Live 60fps TV preview canvas + App UI showcase toggle (pauses automatically when offscreen)
     (function initTvPreview() {
+      var screenEl = document.getElementById('tv-screen');
+      var controlsEl = document.getElementById('tv-controls');
+      var captionEl = document.getElementById('ui-caption');
+      var labelEditorEl = document.getElementById('label-editor');
       var canvas = document.getElementById('tv-canvas');
       var ctx = canvas.getContext('2d');
       var labelInput = document.getElementById('preview-label');
       var style = 'orbital_glow';
+      var currentMode = 'preview';
+      var isInViewport = true;
+      var rafId = 0;
       var startTime = performance.now();
+
+      function syncLoop() {
+        var shouldRun = currentMode === 'preview' && isInViewport && !document.hidden;
+        if (shouldRun && !rafId) {
+          rafId = requestAnimationFrame(render);
+        } else if (!shouldRun && rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      }
+
+      var modeButtons = document.querySelectorAll('.mode-btn');
+      for (var m = 0; m < modeButtons.length; m++) {
+        modeButtons[m].addEventListener('click', function () {
+          currentMode = this.getAttribute('data-mode');
+          var showUi = currentMode === 'ui';
+          for (var n = 0; n < modeButtons.length; n++) {
+            var active = modeButtons[n] === this;
+            modeButtons[n].classList.toggle('active', active);
+            modeButtons[n].setAttribute('aria-selected', active ? 'true' : 'false');
+          }
+          screenEl.classList.toggle('show-ui', showUi);
+          controlsEl.classList.toggle('hidden', showUi);
+          captionEl.classList.toggle('visible', showUi);
+          syncLoop();
+        });
+      }
 
       var buttons = document.querySelectorAll('.preset-btn');
       for (var i = 0; i < buttons.length; i++) {
@@ -861,8 +982,22 @@
           for (var j = 0; j < buttons.length; j++) {
             buttons[j].classList.toggle('active', buttons[j] === this);
           }
+          var isSysFrame = style === 'system_boot_frame';
+          labelEditorEl.classList.toggle('hidden', isSysFrame);
+          controlsEl.classList.toggle('centered', isSysFrame);
         });
       }
+
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          if (entries && entries.length) {
+            isInViewport = entries[0].isIntersecting;
+            syncLoop();
+          }
+        }, { threshold: 0.05 });
+        io.observe(screenEl);
+      }
+      document.addEventListener('visibilitychange', syncLoop);
 
       function resize() {
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -955,6 +1090,7 @@
       }
 
       function render(now) {
+        rafId = 0;
         var w = canvas.getBoundingClientRect().width;
         var h = canvas.getBoundingClientRect().height;
         var elapsed = (now - startTime) / 1000;
@@ -962,7 +1098,7 @@
         var cy = h * 0.45;
         var unit = Math.min(w, h) / 260;
 
-        ctx.fillStyle = '#070B13';
+        ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, w, h);
 
         if (style === 'orbital_glow') {
@@ -972,7 +1108,7 @@
           var grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, haloR);
           grad.addColorStop(0, 'rgba(56,189,248,' + (0.14 + 0.08 * breath).toFixed(3) + ')');
           grad.addColorStop(0.55, 'rgba(99,102,241,0.06)');
-          grad.addColorStop(1, 'rgba(7,11,19,0)');
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
@@ -1009,7 +1145,7 @@
           var coreHalo = ctx.createRadialGradient(cx, cy, 0, cx, cy, 22 * unit);
           coreHalo.addColorStop(0, 'rgba(56,189,248,' + (0.28 + 0.22 * br2).toFixed(3) + ')');
           coreHalo.addColorStop(0.55, 'rgba(129,140,248,0.10)');
-          coreHalo.addColorStop(1, 'rgba(7,11,19,0)');
+          coreHalo.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = coreHalo;
           ctx.beginPath();
           ctx.arc(cx, cy, 22 * unit, 0, Math.PI * 2);
@@ -1143,6 +1279,51 @@
           ctx.globalAlpha = 1;
           drawLabel(w, h, cy + 62 * unit, p5, Math.round(14 * unit), unit);
 
+        } else if (style === 'system_boot_frame') {
+          // 系统开机画面示意：在电视端会自动读取本机原厂开机动画尾帧无缝衔接
+          var p7 = (elapsed / 3.0) % 1;
+          var br7 = 0.5 + 0.5 * Math.sin(p7 * Math.PI * 2);
+
+          // Minimal framed emblem representing the TV's native boot logo frame
+          var boxW = 46 * unit;
+          var boxH = 30 * unit;
+          var boxX = cx - boxW * 0.5;
+          var boxY = cy - 18 * unit - boxH * 0.5;
+          ctx.strokeStyle = 'rgba(226,232,240,' + (0.68 + 0.22 * br7).toFixed(3) + ')';
+          ctx.lineWidth = 2.2 * unit;
+          ctx.beginPath();
+          ctx.roundRect(boxX, boxY, boxW, boxH, 6 * unit);
+          ctx.stroke();
+
+          // Subtle inner play/power triangle
+          ctx.fillStyle = 'rgba(248,250,252,' + (0.82 + 0.16 * br7).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.moveTo(cx - 5 * unit, cy - 25 * unit);
+          ctx.lineTo(cx + 8 * unit, cy - 18 * unit);
+          ctx.lineTo(cx - 5 * unit, cy - 11 * unit);
+          ctx.closePath();
+          ctx.fill();
+
+          // Stand line
+          ctx.strokeStyle = 'rgba(148,163,184,0.55)';
+          ctx.lineWidth = 2 * unit;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - 12 * unit, boxY + boxH + 6 * unit);
+          ctx.lineTo(cx + 12 * unit, boxY + boxH + 6 * unit);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = '600 ' + Math.round(15 * unit) + 'px -apple-system, "PingFang SC", sans-serif';
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillText('系统开机画面', cx, cy + 28 * unit);
+          ctx.font = '400 ' + Math.round(11.5 * unit) + 'px -apple-system, "PingFang SC", sans-serif';
+          ctx.fillStyle = 'rgba(148,163,184,0.85)';
+          ctx.fillText('电视端自动读取本机原厂开机动画尾帧 · 平滑渐隐进入桌面', cx, cy + 52 * unit);
+          ctx.restore();
+
         } else {
           var p6 = (elapsed / 2.2) % 1;
           var br6 = 0.5 + 0.5 * Math.sin(p6 * Math.PI * 2);
@@ -1150,7 +1331,7 @@
           var g6 = ctx.createRadialGradient(cx, cy, 0, cx, cy, r6);
           g6.addColorStop(0, 'rgba(56,189,248,' + (0.38 + 0.25 * br6).toFixed(3) + ')');
           g6.addColorStop(0.5, 'rgba(56,189,248,0.10)');
-          g6.addColorStop(1, 'rgba(7,11,19,0)');
+          g6.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = g6;
           ctx.beginPath();
           ctx.arc(cx, cy, r6, 0, Math.PI * 2);
@@ -1162,10 +1343,10 @@
           drawLabel(w, h, cy + 54 * unit, p6, Math.round(14 * unit), unit);
         }
 
-        requestAnimationFrame(render);
+        syncLoop();
       }
 
-      requestAnimationFrame(render);
+      syncLoop();
     })();
   </script>
 </body>

@@ -53,7 +53,7 @@ public class DirectBootHomeActivity extends Activity {
         }
 
         boolean isColdBoot = !isUserUnlocked() || BootReceiver.shouldAutoLaunchForCurrentBoot(this);
-        if (isColdBoot && TransitionConfig.isEnabled(this)) {
+        if (isColdBoot) {
             Intent stage = new Intent(this, DirectBootStageActivity.class);
             stage.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             startActivity(stage);

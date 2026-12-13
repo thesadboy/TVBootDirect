@@ -127,6 +127,11 @@ public class DirectBootStageActivity extends Activity {
     }
 
     private View buildRootView() {
+        if (!isPreviewMode() && !TransitionConfig.isEnabled(this)) {
+            FrameLayout silentStage = new FrameLayout(this);
+            silentStage.setBackgroundColor(Color.BLACK);
+            return silentStage;
+        }
         long startClock = 0L;
         boolean withEntrance = true;
         if (!isPreviewMode()) {
