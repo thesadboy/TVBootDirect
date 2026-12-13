@@ -36,6 +36,9 @@ public class BootReceiver extends BroadcastReceiver {
     public static final String KEY_A11Y_DESIRED = "a11y_desired";
     private static final String KEY_LAST_HANDLED_BOOT_COUNT = "last_handled_boot_count";
     private static final long FIRST_RUN_BOOT_WINDOW_MS = 180_000L;
+    private static final String HISENSE_TILE_TRANSITION_PKG = "com.hisense.tv.tiletransition";
+    private static final String HISENSE_STR_STARTUP_PKG_KEY = "settings_startup_source_custom_pkg_key";
+    private static final String HISENSE_DEFAULT_LAUNCHER_PKG = "com.jamdeo.tv.vod";
 
     private static final AtomicBoolean SELF_HEAL_RUNNING = new AtomicBoolean(false);
     private static final ExecutorService SYSTEM_CONFIG_EXECUTOR = Executors.newSingleThreadExecutor();
@@ -54,18 +57,6 @@ public class BootReceiver extends BroadcastReceiver {
         // process and caused DirectBootHomeActivity to flash/restart).
         if (Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action) || !isUserUnlocked(context)) {
             Log.i(TAG, "User still locked during " + action + ", deferring to unlock/BOOT_COMPLETED");
-            return;
-        }
-
-        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
-            markCurrentBootHandled(context);
-            ensureBootReceiverEnabled(context);
-            String target = getTargetPackage(context);
-            syncDirectBootHomeComponent(context, target);
-            if (!TextUtils.isEmpty(target)) {
-                syncSystemBootConfigAsync(context, target, null);
-            }
-            trySelfHealAccessibilityAsync(context, null);
             return;
         }
 
@@ -391,6 +382,36 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     /**
+     * Blocking variant of trySelfHealAccessibilityAsync for use inside goAsync() worker threads.
+     */
+    static void trySelfHealAccessibilityBlocking(final Context context) {
+        final Context appCtx = context.getApplicationContext();
+        if (!isAccessibilityDesired(appCtx) || isAccessibilityServiceEnabled(appCtx)) {
+            return;
+        }
+        if (Settings.Global.getInt(appCtx.getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 1) {
+            return;
+        }
+        if (!SELF_HEAL_RUNNING.compareAndSet(false, true)) {
+            return;
+        }
+        LocalAdbClient adb = null;
+        try {
+            adb = new LocalAdbClient(appCtx);
+            adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_HEAL_TIMEOUT_MS);
+            hardenAndEnableAccessibility(adb, appCtx, true);
+            Log.i(TAG, "Self-healed accessibility service via local ADB");
+        } catch (Exception e) {
+            Log.w(TAG, "Self-heal accessibility skipped/failed: " + e.getMessage());
+        } finally {
+            SELF_HEAL_RUNNING.set(false);
+            if (adb != null) {
+                adb.close();
+            }
+        }
+    }
+
+    /**
      * Silently re-enables accessibility if the user had enabled it previously and the system dropped it.
      */
     public static void trySelfHealAccessibilityAsync(final Context context, final Runnable onHealed) {
@@ -551,68 +572,129 @@ public class BootReceiver extends BroadcastReceiver {
             return;
         }
         final Context appCtx = context.getApplicationContext();
-        final String homeComponent = findHomeActivityComponent(appCtx, targetPackage);
-
         SYSTEM_CONFIG_EXECUTOR.execute(new Runnable() {
             @Override
             public void run() {
-                LocalAdbClient adb = null;
-                try {
-                    adb = new LocalAdbClient(appCtx);
-                    adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_BOOT_TIMEOUT_MS);
-
-                    if (TextUtils.isEmpty(targetPackage)) {
-                        adb.runShell("setprop persist.sys.boot.source_pkg ''");
-                        String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
-                        if (appCtx.getPackageName().equals(currentHomeProp)
-                                || (!TextUtils.isEmpty(previousTargetPackage)
-                                && previousTargetPackage.equals(currentHomeProp))) {
-                            adb.runShell("setprop persist.vt.use_home_pkg ''");
-                        }
-                        Log.i(TAG, "Cleared system boot properties");
-                    } else if (!isSafeShellToken(targetPackage)) {
-                        Log.w(TAG, "Skipping boot config sync for unsafe package token: " + targetPackage);
-                    } else {
-                        // Allow 3rd-party boot/accessibility processes on Android 14 Hisense TVs
-                        adb.runShell("setprop persist.vt.hi_intercept_proc 0");
-                        // Native STR standby-wakeup boot target (works for any app)
-                        adb.runShell("setprop persist.sys.boot.source_pkg " + targetPackage);
-
-                        boolean transitionEnabled = TransitionConfig.isEnabled(appCtx);
-                        if (transitionEnabled && !TextUtils.isEmpty(homeComponent)) {
-                            syncDirectBootHomeComponent(appCtx, targetPackage);
-                            String directBootHome = appCtx.getPackageName() + "/"
-                                    + DirectBootHomeActivity.class.getName();
-                            adb.runShell("setprop persist.vt.use_home_pkg " + appCtx.getPackageName());
-                            adb.runShell("cmd package set-home-activity " + directBootHome);
-                            Log.i(TAG, "Synced DirectBoot HOME for " + targetPackage
-                                    + " (HOME=" + directBootHome
-                                    + ", use_home_pkg=" + appCtx.getPackageName() + ")");
-                        } else if (!TextUtils.isEmpty(homeComponent) && isSafeShellToken(homeComponent)) {
-                            adb.runShell("setprop persist.vt.use_home_pkg " + targetPackage);
-                            adb.runShell("cmd package set-home-activity " + homeComponent);
-                            Log.i(TAG, "Synced native HOME for " + targetPackage
-                                    + " (HOME=" + homeComponent + ")");
-                        } else {
-                            // Regular non-launcher target: never hijack system HOME key
-                            syncDirectBootHomeComponent(appCtx, targetPackage);
-                            String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
-                            if (appCtx.getPackageName().equals(currentHomeProp)
-                                    || (!TextUtils.isEmpty(previousTargetPackage)
-                                    && previousTargetPackage.equals(currentHomeProp))) {
-                                adb.runShell("setprop persist.vt.use_home_pkg ''");
-                            }
-                            Log.i(TAG, "Synced system boot config for non-HOME target " + targetPackage);
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "System boot config sync skipped/failed: " + e.getMessage());
-                } finally {
-                    if (adb != null) {
-                        adb.close();
-                    }
-                }
+                syncSystemBootConfigNow(appCtx, targetPackage, previousTargetPackage);
             }
         });
+    }
+
+    /**
+     * Submits boot config sync on the single-threaded executor and blocks until completion.
+     */
+    static void syncSystemBootConfigBlocking(
+            final Context context,
+            final String targetPackage,
+            final String previousTargetPackage) {
+        if (Settings.Global.getInt(context.getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 1) {
+            return;
+        }
+        final Context appCtx = context.getApplicationContext();
+        try {
+            SYSTEM_CONFIG_EXECUTOR.submit(new Runnable() {
+                @Override
+                public void run() {
+                    syncSystemBootConfigNow(appCtx, targetPackage, previousTargetPackage);
+                }
+            }).get();
+        } catch (Exception e) {
+            Log.w(TAG, "Blocking boot config sync failed: " + e.getMessage());
+        }
+    }
+
+    private static void syncSystemBootConfigNow(
+            final Context appCtx,
+            final String targetPackage,
+            final String previousTargetPackage) {
+        final String homeComponent = findHomeActivityComponent(appCtx, targetPackage);
+        LocalAdbClient adb = null;
+        try {
+            adb = new LocalAdbClient(appCtx);
+            adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_BOOT_TIMEOUT_MS);
+
+            String tileTransitionPath = adb.runShell("pm path " + HISENSE_TILE_TRANSITION_PKG);
+            boolean hasHisenseTileTransition = tileTransitionPath != null
+                    && tileTransitionPath.contains("package:");
+
+            if (TextUtils.isEmpty(targetPackage)) {
+                adb.runShell("setprop persist.sys.boot.source_pkg ''");
+                String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
+                if (appCtx.getPackageName().equals(currentHomeProp)
+                        || (!TextUtils.isEmpty(previousTargetPackage)
+                        && previousTargetPackage.equals(currentHomeProp))) {
+                    adb.runShell("setprop persist.vt.use_home_pkg ''");
+                }
+                if (hasHisenseTileTransition) {
+                    String rawStrPkg = adb.runShell("settings get system " + HISENSE_STR_STARTUP_PKG_KEY);
+                    String currentStrPkg = rawStrPkg != null ? rawStrPkg.trim() : "";
+                    if ("HOME".equals(currentStrPkg)
+                            || (!TextUtils.isEmpty(previousTargetPackage)
+                            && previousTargetPackage.equals(currentStrPkg))) {
+                        String vodPath = adb.runShell("pm path " + HISENSE_DEFAULT_LAUNCHER_PKG);
+                        if (vodPath != null && vodPath.contains("package:")) {
+                            adb.runShell("settings put system " + HISENSE_STR_STARTUP_PKG_KEY
+                                    + " " + HISENSE_DEFAULT_LAUNCHER_PKG);
+                        } else {
+                            adb.runShell("settings delete system " + HISENSE_STR_STARTUP_PKG_KEY);
+                        }
+                    }
+                }
+                Log.i(TAG, "Cleared system boot properties");
+            } else if (!isSafeShellToken(targetPackage)) {
+                Log.w(TAG, "Skipping boot config sync for unsafe package token: " + targetPackage);
+            } else {
+                // Allow 3rd-party boot/accessibility processes on Android 14 Hisense TVs
+                adb.runShell("setprop persist.vt.hi_intercept_proc 0");
+                // Native STR standby-wakeup boot target (works for any app)
+                adb.runShell("setprop persist.sys.boot.source_pkg " + targetPackage);
+
+                boolean transitionEnabled = TransitionConfig.isEnabled(appCtx);
+                if (transitionEnabled && !TextUtils.isEmpty(homeComponent)) {
+                    syncDirectBootHomeComponent(appCtx, targetPackage);
+                    String directBootHome = appCtx.getPackageName() + "/"
+                            + DirectBootHomeActivity.class.getName();
+                    adb.runShell("setprop persist.vt.use_home_pkg " + appCtx.getPackageName());
+                    adb.runShell("cmd package set-home-activity " + directBootHome);
+                    if (hasHisenseTileTransition) {
+                        // Delegate Hisense STR wakeup to CATEGORY_HOME so wakeup lands on
+                        // our transparent router -> target launcher (and falls back cleanly
+                        // to JuHaoKan if this app is ever uninstalled).
+                        adb.runShell("settings put system " + HISENSE_STR_STARTUP_PKG_KEY + " HOME");
+                    }
+                    Log.i(TAG, "Synced DirectBoot HOME for " + targetPackage
+                            + " (HOME=" + directBootHome
+                            + ", use_home_pkg=" + appCtx.getPackageName() + ")");
+                } else if (!TextUtils.isEmpty(homeComponent) && isSafeShellToken(homeComponent)) {
+                    adb.runShell("setprop persist.vt.use_home_pkg " + targetPackage);
+                    adb.runShell("cmd package set-home-activity " + homeComponent);
+                    if (hasHisenseTileTransition) {
+                        adb.runShell("settings put system " + HISENSE_STR_STARTUP_PKG_KEY + " HOME");
+                    }
+                    Log.i(TAG, "Synced native HOME for " + targetPackage
+                            + " (HOME=" + homeComponent + ")");
+                } else {
+                    // Regular non-launcher target: never hijack system HOME key
+                    syncDirectBootHomeComponent(appCtx, targetPackage);
+                    String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
+                    if (appCtx.getPackageName().equals(currentHomeProp)
+                            || (!TextUtils.isEmpty(previousTargetPackage)
+                            && previousTargetPackage.equals(currentHomeProp))) {
+                        adb.runShell("setprop persist.vt.use_home_pkg ''");
+                    }
+                    if (hasHisenseTileTransition) {
+                        adb.runShell("settings put system " + HISENSE_STR_STARTUP_PKG_KEY
+                                + " " + targetPackage);
+                    }
+                    Log.i(TAG, "Synced system boot config for non-HOME target " + targetPackage);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "System boot config sync skipped/failed: " + e.getMessage());
+        } finally {
+            if (adb != null) {
+                adb.close();
+            }
+        }
     }
 }

@@ -436,8 +436,8 @@
 
     .steps-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 40px 52px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px 36px;
     }
 
     .step-item {
@@ -607,7 +607,7 @@
         <div class="hero-eyebrow">海信电视第三方桌面开机助手</div>
         <h1>按下电源，直接进你的桌面。</h1>
         <p class="hero-lead">
-          冷启动、待机唤醒与遥控器主页键一次打通。纯原生编写，免 Root、无广告，专为海信电视打造。
+          冷启动、待机唤醒与遥控器主页键一次打通。免停用聚好看、完整保留 AI 识图，纯原生编写、免 Root、无广告。
         </p>
         <div class="hero-actions">
           <a id="download-btn" class="btn-download" href="https://github.com/thesadboy/TVBootDirect/releases/latest" target="_blank" rel="noopener">
@@ -680,8 +680,8 @@
           <div class="row">
             <div class="row-idx">01</div>
             <div>
-              <h3>冷启动、待机唤醒与主页键一次打通</h3>
-              <p>冷启动通过极简无障碍服务自动拉起目标应用；日常待机唤醒同步海信原生启动属性 <code>persist.sys.boot.source_pkg</code>；当目标为第三方桌面时自动对齐默认 HOME 与 <code>persist.vt.use_home_pkg</code>，按遥控器主页键不再闪回自带桌面。</p>
+              <h3>免停用聚好看，冷启直接进你的桌面</h3>
+              <p>通过透明 HOME 路由页与不透明冷启动动画页双 Activity 拆分，<strong>无需停用海信自带「聚好看」</strong>即可在冷启动时直接跳过聚好看、播完过渡动画后平滑渐隐进第三方桌面，完整保留 AI 识图等原厂功能；日常按主页键同样零闪烁直达，且普通应用作目标时不接管主页键。</p>
             </div>
           </div>
 
@@ -689,39 +689,39 @@
             <div class="row-idx">02</div>
             <div>
               <h3>自动处理 Android 14 受限权限与启动拦截</h3>
-              <p>通过本机 ADB 一键放行 <code>ACCESS_RESTRICTED_SETTINGS</code>，并关闭海信 Android 14 的开机进程拦截，同时应用列表支持帮其他侧载桌面或工具一键解锁受限设置。</p>
+              <p>通过本机 ADB 一键放行 <code>ACCESS_RESTRICTED_SETTINGS</code>，解除海信 Android 14 开机进程拦截并同步原生待机唤醒属性 <code>persist.sys.boot.source_pkg</code>；应用列表还支持帮其他侧载桌面或工具一键解锁受限设置。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">03</div>
             <div>
-              <h3>防杀加固与异常掉线自愈</h3>
-              <p>开启无障碍时自动加入电池优化白名单、允许后台运行并清理重复无障碍条目；若意外被系统回收，下次开机或进入应用时会自动静默恢复。</p>
+              <h3>抗内存清理与开机瞬间自愈</h3>
+              <p>开启无障碍时自动加入电池优化白名单并去重系统无障碍配置；即使被海信小聚或清理工具强杀导致无障碍被抹除、开机广播被关闭，下次开机解锁或按主页键仍会自动唤醒并静默恢复，不再卡死在自带桌面。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">04</div>
             <div>
-              <h3>6 套开机过渡动画，按需开启</h3>
-              <p>内置 6 套 60fps 暗色纯代码动画与流光扫光提示文字，支持独立开关、自定义文字与应用内实时预览。未设置目标应用或关闭动画开关时，不会接管系统开机流程。</p>
+              <h3>6 套 60fps 过渡动画，无缝遮盖冷启黑屏</h3>
+              <p>内置 6 套暗色纯代码动画与扫光流光提示文字，结合无障碍悬浮层相位锁帧渐隐淡出，彻底消除第三方桌面冷启动黑屏；支持独立开关、自定义文字（默认「启动中」）与应用内实时预览。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">05</div>
             <div>
-              <h3>桌面识别、应用停用保护与一键更新</h3>
-              <p>双栏大屏界面自动识别并标记桌面类应用，已设定的开机目标置顶呈现；支持本机 ADB 快捷停用/启用应用，停用桌面应用时提供二次风险确认，且停用后仍标明「桌面 · 已停用」便于随时恢复。内置检查更新功能，可直接下载新版本并调起系统更新。</p>
+              <h3>桌面识别、停用保护与一键在线更新</h3>
+              <p>双栏大屏界面自动识别并标记桌面类应用，已设定的开机目标置顶呈现；支持本机 ADB 快捷停用/启用应用，停用桌面类应用时提供二次确认并保留「桌面 · 已停用」标记；目标桌面被卸载时自动清理回落。内置检查更新支持中断取消与完整性校验，下载后直接调起系统安装。</p>
             </div>
           </div>
 
           <div class="row">
             <div class="row-idx">06</div>
             <div>
-              <h3>纯原生零依赖，不劫持遥控器按键</h3>
-              <p>纯 Java + Android SDK 编写，不引入第三方框架，也不监听全局按键事件，从根源避免海信电视上常见的方向键连跳问题。无广告，无联网统计。</p>
+              <h3>纯原生零开销，平时零唤醒不劫持按键</h3>
+              <p>纯 Java + Android SDK 编写，不申请悬浮窗等冗余权限，也不监听全局遥控器按键（避免海信电视方向键连跳）；无障碍服务仅在开机过渡遮罩的几秒内监听窗口事件，进入桌面后自动将事件监听置零，平时零开销、无广告、无联网统计。</p>
             </div>
           </div>
         </div>
@@ -732,23 +732,14 @@
     <section id="guide" class="section section-soft">
       <div class="wrap">
         <div class="section-head-center">
-          <h2>四步完成配置</h2>
-          <p>首次安装配置一次即可，后续日常开关机与按主页键均会自动生效。</p>
+          <h2>三步完成配置</h2>
+          <p>无需停用「聚好看」，也不再强要求手动配置小聚开机自启，一次配置即自动生效。</p>
         </div>
 
         <div class="steps-grid">
           <div class="step-item">
             <div class="step-top">
               <span class="step-num">01</span>
-              <span class="step-key">关键步骤</span>
-            </div>
-            <h3>在小聚助手开启开机自启动</h3>
-            <p>打开电视自带的<strong>小聚助手 → 权限管理 / 开机自启动管理</strong>，为「开机直达」开启开机自启动并允许后台运行，防止重启时被系统强杀导致无障碍关闭。若曾卸载重装，需重新开启一次。</p>
-          </div>
-
-          <div class="step-item">
-            <div class="step-top">
-              <span class="step-num">02</span>
             </div>
             <h3>打开电视 ADB 调试</h3>
             <p>打开「开机直达」。若左侧栏 <code>ADB 调试</code> 显示未开启，点击它跳转到系统开发者选项，打开 USB / 网络调试开关。</p>
@@ -756,7 +747,7 @@
 
           <div class="step-item">
             <div class="step-top">
-              <span class="step-num">03</span>
+              <span class="step-num">02</span>
             </div>
             <h3>一键开启无障碍服务</h3>
             <p>点击左侧栏「无障碍自启」，电视弹出调试授权提示时，用遥控器勾选<strong>「一律允许」</strong>并确认。应用会自动完成无障碍开启、受限设置放行与白名单加固。</p>
@@ -764,10 +755,10 @@
 
           <div class="step-item">
             <div class="step-top">
-              <span class="step-num">04</span>
+              <span class="step-num">03</span>
             </div>
             <h3>选择目标桌面与过渡动画</h3>
-            <p>在右侧应用网格中选中目标桌面或应用并设为开机直达目标；在左侧栏「开机过渡动画」可开关动效、切换 6 套样式、自定义文字并预览。<strong>若希望冷启动展示过渡动画，只需在应用列表中将海信自带的「聚好看」停用即可，无需停用其他系统自带的桌面类应用</strong>（否则冷启动会先闪过聚好看界面再进入第三方桌面；卸载第三方桌面前记得将其重新启用）。</p>
+            <p>在右侧应用网格中选中目标桌面或应用并设为开机直达目标；在左侧栏「开机过渡动画」可随时开关动效、切换 6 套样式、自定义文字并实时预览。<strong>全程无需停用聚好看</strong>，原厂 AI 识图等特性完整保留。</p>
           </div>
         </div>
       </div>
@@ -783,31 +774,38 @@
 
         <div class="faq-rows">
           <details open>
+            <summary>还需要停用「聚好看」吗？会影响 AI 识图吗？</summary>
+            <div class="faq-ans">
+              <strong>不需要停用聚好看，也不会影响 AI 识图。</strong>新版通过 Direct Boot 透明 HOME 路由与不透明过渡页拆分，冷启动会直接跳过聚好看并播放过渡动画，随后无缝渐隐进入第三方桌面。如果你在老版本中曾手动停用过聚好看，升级后可在应用列表找到标记为「桌面 · 已停用」的聚好看重新启用。
+            </div>
+          </details>
+
+          <details>
             <summary>直接卸载「开机直达」，会导致电视进不了桌面吗？</summary>
             <div class="faq-ans">
-              不会。卸载后过渡页与无障碍都会自动失效，系统仍可正常进入桌面。但海信的待机唤醒与默认桌面属于系统持久属性，不会随卸载清空。如需彻底还原出厂行为，建议<strong>卸载前先在应用内点击「取消开机直达」</strong>；如果已经直接卸载，可通过 ADB 一键还原：
+              不会。因为全程没有停用聚好看，直接卸载后海信系统找不到已卸载的包会自动无缝回落到原厂自带桌面，重启与主页键完全正常。如需一并清空待机唤醒等系统持久属性彻底恢复出厂状态，建议<strong>卸载前先在应用内点击「取消开机直达」</strong>；如果已经直接卸载，也可通过 ADB 一键清理：
               <pre>adb shell "setprop persist.sys.boot.source_pkg ''; setprop persist.vt.use_home_pkg ''; setprop persist.vt.hi_intercept_proc 1"</pre>
+            </div>
+          </details>
+
+          <details>
+            <summary>用海信小聚清理内存后还能正常开机直达吗？还需要手动开开机自启吗？</summary>
+            <div class="faq-ans">
+              正常使用第三方桌面并开启过渡动画时，<strong>不再强要求</strong>去小聚助手手动开「开机启动」权限。即使清理工具强行停止了进程并导致无障碍被系统关闭，下次冷启动或按主页键仍会无条件唤醒本应用，在解锁瞬间自动恢复广播组件并静默自愈无障碍服务。如果平时关闭了过渡动画或目标是普通 App，则仍建议在小聚助手顺手开启开机自启多加一层兜底。
             </div>
           </details>
 
           <details>
             <summary>配置完成后，电视的 ADB 调试需要一直开着吗？</summary>
             <div class="faq-ans">
-              不需要。配置完成后，冷启动直达、待机唤醒、主页键与开机过渡动画均已写入系统持久化配置，关闭 ADB 调试仍可照常使用。仅在无障碍意外掉线需要自动自愈、更换/取消目标或停用/启用应用时才会用到本机 ADB；家庭内网环境下保持开启更省心，介意的话也可以配置完毕后关闭。
-            </div>
-          </details>
-
-          <details>
-            <summary>为什么重启后无障碍服务自己关掉了？</summary>
-            <div class="faq-ans">
-              通常是因为没有在海信「小聚助手」里将「开机直达」加入开机自启动（卸载重装后该记录会被清除），导致重启时进程被强杀并连带关闭无障碍；或者触发了小聚助手的一键加速清理。加入自启动保护后即可稳定常驻。
+              不强制。配置完成后，冷启动跳过聚好看、待机唤醒、主页键与开机过渡动画均已持久化，关闭 ADB 调试仍可照常使用；仅在被强杀后需要静默自愈无障碍、更换/取消目标或停用/启用应用时才会用到本机 ADB，家庭内网环境下保持开启更省心。
             </div>
           </details>
 
           <details>
             <summary>为什么不需要开启第三方桌面自带的“主页键无障碍”？</summary>
             <div class="faq-ans">
-              部分第三方桌面通过全局按键拦截型无障碍来接管主页键，在海信 Android 14 上容易引起方向键连跳。本应用会在选定第三方桌面后直接通过系统原生 HOME 与海信桌面属性完成绑定，无需再开启第三方按键无障碍。
+              部分第三方桌面通过全局按键拦截型无障碍来接管主页键，在海信 Android 14 上容易引起方向键连跳。本应用在系统层直接完成 HOME 与海信桌面属性对接，且无障碍服务平时不监听按键、空闲时事件监听置零，无需再开启第三方按键无障碍。
             </div>
           </details>
         </div>
