@@ -577,7 +577,21 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        BootReceiver.syncDirectBootHomeComponent(this, BootReceiver.getTargetPackage(this));
+        BootReceiver.clearTargetIfUninstalled(this);
+        String target = BootReceiver.getTargetPackage(this);
+        BootReceiver.ensureBootReceiverEnabled(this);
+        BootReceiver.syncDirectBootHomeComponent(this, target);
+        boolean isLauncherTarget = !TextUtils.isEmpty(target)
+                && !TextUtils.isEmpty(BootReceiver.findHomeActivityComponent(this, target));
+        if (isLauncherTarget && TransitionConfig.isEnabled(this) && isAdbEnabled()) {
+            ResolveInfo currentHome = getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+            String currentHomePkg = (currentHome != null && currentHome.activityInfo != null)
+                    ? currentHome.activityInfo.packageName : "";
+            if (!getPackageName().equals(currentHomePkg)) {
+                BootReceiver.syncSystemBootConfigAsync(this, target, null);
+            }
+        }
         loadLaunchableApps();
         refreshStatusUi();
         if (isAccessibilityServiceEnabled()) {
@@ -675,11 +689,11 @@ public class MainActivity extends Activity {
             a11yStatusText.setTextColor(Color.parseColor(a11yOn ? "#4ADE80" : "#FBBF24"));
         }
 
+        boolean animOn = TransitionConfig.isEnabled(this);
         setDotColor(adbDotView, adbOn ? "#4ADE80" : "#FBBF24");
         adbStatusText.setText(adbOn ? "已开启" : "去开启 ›");
         adbStatusText.setTextColor(Color.parseColor(adbOn ? "#4ADE80" : "#FBBF24"));
 
-        boolean animOn = TransitionConfig.isEnabled(this);
         transitionValueText.setText(animOn
                 ? TransitionConfig.getStyleDisplayName(this) + " ›"
                 : "已关闭 ›");

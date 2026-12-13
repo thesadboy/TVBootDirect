@@ -56,10 +56,11 @@ public class BootAccessibilityService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         activeInstance = this;
+        BootReceiver.ensureBootReceiverEnabled(this);
         if (suppressNextAutoLaunch) {
             suppressNextAutoLaunch = false;
             BootReceiver.markCurrentBootHandled(this);
-            Log.i(TAG, "AccessibilityService connected from in-app setup, skipping auto-launch");
+            Log.i(TAG, "AccessibilityService connected from in-app setup/self-heal, skipping auto-launch");
             return;
         }
         if (!BootReceiver.shouldAutoLaunchForCurrentBoot(this)) {
@@ -79,7 +80,7 @@ public class BootAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Deduplicated boot-time launcher entry shared by DirectBootHomeActivity and
+     * Deduplicated boot-time launcher entry shared by DirectBootStageActivity and
      * BootAccessibilityService. If transition animation is enabled and the accessibility
      * service is active, shows a phase-locked TYPE_ACCESSIBILITY_OVERLAY first so the target
      * app's black cold-start window opens invisibly behind the animation.
@@ -123,13 +124,13 @@ public class BootAccessibilityService extends AccessibilityService {
                 return;
             }
 
-            long startClock = DirectBootHomeActivity.sharedAnimStartMs;
+            long startClock = DirectBootStageActivity.sharedAnimStartMs;
             if (startClock <= 0L || SystemClock.elapsedRealtime() - startClock > 15000L) {
                 startClock = SystemClock.elapsedRealtime();
-                DirectBootHomeActivity.sharedAnimStartMs = startClock;
+                DirectBootStageActivity.sharedAnimStartMs = startClock;
             }
 
-            FrameLayout stage = DirectBootHomeActivity.buildTransitionStage(
+            FrameLayout stage = DirectBootStageActivity.buildTransitionStage(
                     this, overlayAnimators, false, startClock);
 
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(

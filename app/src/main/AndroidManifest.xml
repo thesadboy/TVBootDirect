@@ -55,6 +55,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
+            android:taskAffinity="com.local.tvboot.directboot"
             android:theme="@style/Theme.TVBoot.Transition">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -65,11 +66,21 @@
         </activity>
 
         <activity
+            android:name=".DirectBootStageActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|fontScale|density"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.local.tvboot.directboot"
+            android:theme="@style/Theme.TVBoot.Preview" />
+
+        <activity
             android:name=".TransitionPreviewActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|locale|layoutDirection|keyboard|keyboardHidden|navigation|fontScale|density"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:theme="@style/Theme.TVBoot.Transition" />
+            android:theme="@style/Theme.TVBoot.Preview" />
 
         <receiver
             android:name=".BootReceiver"

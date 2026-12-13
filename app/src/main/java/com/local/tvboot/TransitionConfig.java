@@ -45,7 +45,11 @@ public final class TransitionConfig {
 
     public static void setEnabled(Context context, boolean enabled) {
         getPrefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
-        BootReceiver.syncDirectBootHomeComponent(context, BootReceiver.getTargetPackage(context));
+        String target = BootReceiver.getTargetPackage(context);
+        BootReceiver.syncDirectBootHomeComponent(context, target);
+        if (!TextUtils.isEmpty(target)) {
+            BootReceiver.syncSystemBootConfigAsync(context, target, null);
+        }
     }
 
     public static String getStyle(Context context) {

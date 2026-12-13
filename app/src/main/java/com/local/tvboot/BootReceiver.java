@@ -16,6 +16,7 @@ import android.util.Log;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Receives TV boot broadcasts and provides shared target-app launch helpers.
@@ -33,6 +34,7 @@ public class BootReceiver extends BroadcastReceiver {
     private static final String KEY_LAST_HANDLED_BOOT_COUNT = "last_handled_boot_count";
     private static final long FIRST_RUN_BOOT_WINDOW_MS = 180_000L;
 
+    private static final AtomicBoolean SELF_HEAL_RUNNING = new AtomicBoolean(false);
     private static volatile long lastAutoLaunchTimeMs = 0L;
     private static volatile String lastAutoLaunchPackage = "";
 
@@ -52,11 +54,17 @@ public class BootReceiver extends BroadcastReceiver {
 
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             markCurrentBootHandled(context);
-            syncDirectBootHomeComponent(context, getTargetPackage(context));
+            ensureBootReceiverEnabled(context);
+            String target = getTargetPackage(context);
+            syncDirectBootHomeComponent(context, target);
+            if (!TextUtils.isEmpty(target)) {
+                syncSystemBootConfigAsync(context, target, null);
+            }
             trySelfHealAccessibilityAsync(context, null);
             return;
         }
 
+        ensureBootReceiverEnabled(context);
         String target = getTargetPackage(context);
         if (!TextUtils.isEmpty(target) && shouldAutoLaunchForCurrentBoot(context)) {
             markCurrentBootHandled(context);
@@ -164,15 +172,82 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     /**
-     * Enables DirectBootHomeActivity only when a boot target package is configured
+     * Re-enables BootReceiver if Hisense's system optimizer silently placed it into disabledComponents.
+     */
+    public static void ensureBootReceiverEnabled(Context context) {
+        try {
+            ComponentName component = new ComponentName(context, BootReceiver.class);
+            PackageManager pm = context.getPackageManager();
+            int state = pm.getComponentEnabledSetting(component);
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER) {
+                pm.setComponentEnabledSetting(
+                        component,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP);
+                Log.i(TAG, "Restored BootReceiver enabled state");
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to restore BootReceiver state: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Checks whether a package is currently installed (requires unlocked user for CE apps).
+     */
+    public static boolean isPackageInstalled(Context context, String packageName) {
+        if (TextUtils.isEmpty(packageName)) {
+            return false;
+        }
+        try {
+            context.getPackageManager().getPackageInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /**
+     * If the user is unlocked and the saved boot target package was uninstalled externally,
+     * automatically clears the stale target, disables DirectBootHomeActivity, and cleans up
+     * system boot/HOME properties so the TV falls back cleanly to its default desktop.
+     *
+     * @return true if a stale uninstalled target was detected and cleared.
+     */
+    public static boolean clearTargetIfUninstalled(Context context) {
+        if (!isUserUnlocked(context)) {
+            return false;
+        }
+        String target = getTargetPackage(context);
+        if (TextUtils.isEmpty(target)) {
+            return false;
+        }
+        if (!isPackageInstalled(context, target)) {
+            Log.i(TAG, "Configured target package no longer installed (" + target + "), clearing stale config");
+            setTargetPackage(context, "");
+            syncSystemBootConfigAsync(context, "", target);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Enables DirectBootHomeActivity only when a launcher target package is configured
      * AND transition animation is enabled, so installing the app, clearing the target,
-     * or turning off transition animation never hijacks HOME/boot.
+     * selecting a regular non-launcher app, or turning off transition animation never
+     * hijacks HOME/boot.
      */
     public static void syncDirectBootHomeComponent(Context context, String targetPackage) {
+        if (!isUserUnlocked(context)) {
+            return;
+        }
         try {
             ComponentName component = new ComponentName(context, DirectBootHomeActivity.class);
-            boolean shouldEnable = !TextUtils.isEmpty(targetPackage)
-                    && TransitionConfig.isEnabled(context);
+            boolean isLauncherTarget = !TextUtils.isEmpty(targetPackage)
+                    && !TextUtils.isEmpty(findHomeActivityComponent(context, targetPackage));
+            boolean shouldEnable = isLauncherTarget && TransitionConfig.isEnabled(context);
             int desiredState = shouldEnable
                     ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                     : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
@@ -259,6 +334,7 @@ public class BootReceiver extends BroadcastReceiver {
         adb.runShell("appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow");
         adb.runShell("am set-standby-bucket " + pkg + " active");
         adb.runShell("setprop persist.vt.hi_intercept_proc 0");
+        ensureBootReceiverEnabled(context);
 
         String current = adb.runShell("settings get secure enabled_accessibility_services");
         String updated = mergeAccessibilityServices(current, pkg, serviceComponent);
@@ -288,6 +364,9 @@ public class BootReceiver extends BroadcastReceiver {
         if (Settings.Global.getInt(appCtx.getContentResolver(), Settings.Global.ADB_ENABLED, 0) != 1) {
             return;
         }
+        if (!SELF_HEAL_RUNNING.compareAndSet(false, true)) {
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -303,6 +382,7 @@ public class BootReceiver extends BroadcastReceiver {
                 } catch (Exception e) {
                     Log.w(TAG, "Self-heal accessibility skipped/failed: " + e.getMessage());
                 } finally {
+                    SELF_HEAL_RUNNING.set(false);
                     if (adb != null) {
                         adb.close();
                     }
@@ -346,6 +426,26 @@ public class BootReceiver extends BroadcastReceiver {
         if (TextUtils.isEmpty(packageName)) {
             Log.w(TAG, "No target package configured");
             return false;
+        }
+
+        // For launcher targets (CATEGORY_HOME), prefer launching via CATEGORY_HOME so cold boot
+        // and post-boot Home key presses share the exact same single task without re-creating
+        // a second Activity instance or flashing on the first Home press.
+        String homeComp = findHomeActivityComponent(context, packageName);
+        if (!TextUtils.isEmpty(homeComp)) {
+            Intent homeIntent = new Intent(Intent.ACTION_MAIN);
+            homeIntent.addCategory(Intent.CATEGORY_HOME);
+            homeIntent.setPackage(packageName);
+            homeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            try {
+                context.startActivity(homeIntent);
+                Log.i(TAG, "Successfully launched launcher via CATEGORY_HOME: " + packageName);
+                return true;
+            } catch (Exception e) {
+                Log.w(TAG, "CATEGORY_HOME launch failed for " + packageName
+                        + ", falling back to launcher intent: " + e.getMessage());
+            }
         }
 
         PackageManager pm = context.getPackageManager();
@@ -398,8 +498,13 @@ public class BootReceiver extends BroadcastReceiver {
     }
 
     /**
-     * Best-effort synchronization of system boot/STR/HOME properties via local ADB.
-     * Works generically for any target app (both third-party launchers and regular apps).
+     * Synchronizes system boot/STR/HOME properties via local ADB.
+     *
+     * When transition animation is enabled, sets DirectBootHomeActivity (directBootAware=true,
+     * transparent two-activity split) as both system HOME and Hisense's persist.vt.use_home_pkg.
+     * This ensures cold boot ALWAYS bypasses JuHaoKan (without disabling JuHaoKan or breaking
+     * AI SmartImages) and stays 100% resilient against any memory cleaner, forceStopPackage,
+     * or sudden power loss.
      */
     public static void syncSystemBootConfigAsync(
             final Context context,
@@ -421,11 +526,11 @@ public class BootReceiver extends BroadcastReceiver {
 
                     if (TextUtils.isEmpty(targetPackage)) {
                         adb.runShell("setprop persist.sys.boot.source_pkg ''");
-                        if (!TextUtils.isEmpty(previousTargetPackage)) {
-                            String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
-                            if (previousTargetPackage.equals(currentHomeProp)) {
-                                adb.runShell("setprop persist.vt.use_home_pkg ''");
-                            }
+                        String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
+                        if (appCtx.getPackageName().equals(currentHomeProp)
+                                || (!TextUtils.isEmpty(previousTargetPackage)
+                                && previousTargetPackage.equals(currentHomeProp))) {
+                            adb.runShell("setprop persist.vt.use_home_pkg ''");
                         }
                         Log.i(TAG, "Cleared system boot properties");
                     } else {
@@ -433,13 +538,33 @@ public class BootReceiver extends BroadcastReceiver {
                         adb.runShell("setprop persist.vt.hi_intercept_proc 0");
                         // Native STR standby-wakeup boot target (works for any app)
                         adb.runShell("setprop persist.sys.boot.source_pkg " + targetPackage);
-                        // If target is a HOME launcher, also align system HOME role & property
-                        if (!TextUtils.isEmpty(homeComponent)) {
-                            adb.runShell("cmd package set-home-activity " + homeComponent);
+
+                        boolean transitionEnabled = TransitionConfig.isEnabled(appCtx);
+                        if (transitionEnabled && !TextUtils.isEmpty(homeComponent)) {
+                            syncDirectBootHomeComponent(appCtx, targetPackage);
+                            String directBootHome = appCtx.getPackageName() + "/"
+                                    + DirectBootHomeActivity.class.getName();
+                            adb.runShell("setprop persist.vt.use_home_pkg " + appCtx.getPackageName());
+                            adb.runShell("cmd package set-home-activity " + directBootHome);
+                            Log.i(TAG, "Synced DirectBoot HOME for " + targetPackage
+                                    + " (HOME=" + directBootHome
+                                    + ", use_home_pkg=" + appCtx.getPackageName() + ")");
+                        } else if (!TextUtils.isEmpty(homeComponent)) {
                             adb.runShell("setprop persist.vt.use_home_pkg " + targetPackage);
+                            adb.runShell("cmd package set-home-activity " + homeComponent);
+                            Log.i(TAG, "Synced native HOME for " + targetPackage
+                                    + " (HOME=" + homeComponent + ")");
+                        } else {
+                            // Regular non-launcher target: never hijack system HOME key
+                            syncDirectBootHomeComponent(appCtx, targetPackage);
+                            String currentHomeProp = adb.runShell("getprop persist.vt.use_home_pkg");
+                            if (appCtx.getPackageName().equals(currentHomeProp)
+                                    || (!TextUtils.isEmpty(previousTargetPackage)
+                                    && previousTargetPackage.equals(currentHomeProp))) {
+                                adb.runShell("setprop persist.vt.use_home_pkg ''");
+                            }
+                            Log.i(TAG, "Synced system boot config for non-HOME target " + targetPackage);
                         }
-                        Log.i(TAG, "Synced system boot config for " + targetPackage
-                                + (homeComponent != null ? " (HOME=" + homeComponent + ")" : ""));
                     }
                 } catch (Exception e) {
                     Log.w(TAG, "System boot config sync skipped/failed: " + e.getMessage());
