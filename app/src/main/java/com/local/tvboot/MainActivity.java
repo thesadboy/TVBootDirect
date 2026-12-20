@@ -1180,18 +1180,6 @@ public class MainActivity extends Activity {
             });
             card.addView(btnLaunch, createDialogBtnParams());
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Button btnAllowRestricted = createDialogButton("允许受限设置（无障碍/按键）");
-                btnAllowRestricted.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        dialog.dismiss();
-                        allowRestrictedSettingsViaAdb(item);
-                    }
-                });
-                card.addView(btnAllowRestricted, createDialogBtnParams());
-            }
-
             Button btnDisable = createDialogButton(item.isHome ? "停用该桌面应用" : "停用该应用");
             btnDisable.setTextColor(Color.parseColor(item.isHome ? "#FCA5A5" : "#CBD5E1"));
             btnDisable.setOnClickListener(new View.OnClickListener() {
@@ -1307,65 +1295,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(10);
         return lp;
-    }
-
-    private void allowRestrictedSettingsViaAdb(final AppEntry item) {
-        if (!isAdbEnabled()) {
-            Toast.makeText(this,
-                    "检测到调试模式未开启，请先打开 ADB 调试",
-                    Toast.LENGTH_LONG).show();
-            openDeveloperOptions();
-            return;
-        }
-        if (!BootReceiver.isSafeShellToken(item.packageName)) {
-            Toast.makeText(this, "包名格式异常，已取消操作", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Toast.makeText(this, "正在通过本机 ADB 为 " + item.label + " 允许受限设置...",
-                Toast.LENGTH_SHORT).show();
-
-        final Context appCtx = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                LocalAdbClient adb = null;
-                try {
-                    adb = new LocalAdbClient(appCtx);
-                    adb.connect("127.0.0.1", LOCAL_ADB_PORT, LOCAL_ADB_TIMEOUT_MS);
-                    adb.runShell("appops set " + item.packageName + " ACCESS_RESTRICTED_SETTINGS allow");
-                    String verify = adb.runShell("appops get " + item.packageName + " ACCESS_RESTRICTED_SETTINGS");
-                    Log.i(TAG, "ADB appops ACCESS_RESTRICTED_SETTINGS for " + item.packageName + " -> " + verify);
-                    if (TextUtils.isEmpty(verify) || !verify.contains("allow")) {
-                        throw new IllegalStateException("系统未允许受限设置（" + verify + "）");
-                    }
-
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (!isUiAlive()) return;
-                            Toast.makeText(MainActivity.this,
-                                    item.label + " 已允许受限设置 ✅",
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                } catch (final Exception e) {
-                    Log.e(TAG, "Failed to allow restricted settings via ADB", e);
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (!isUiAlive()) return;
-                            Toast.makeText(MainActivity.this,
-                                    "允许受限设置失败：" + e.getMessage(),
-                                    Toast.LENGTH_LONG).show();
-                        }
-                    });
-                } finally {
-                    if (adb != null) {
-                        adb.close();
-                    }
-                }
-            }
-        }).start();
     }
 
     private void toggleAppEnabledViaAdb(final AppEntry item) {
