@@ -693,7 +693,7 @@
         <div class="hero-actions">
           <a id="download-btn" class="btn-download" href="https://github.com/thesadboy/TVBootDirect/releases/latest" target="_blank" rel="noopener">
             <span id="download-label">下载 APK</span>
-            <span id="latest-ver" class="ver">v1.4.1</span>
+            <span id="latest-ver" class="ver">v1.4.2</span>
           </a>
           <a class="btn-text" href="#guide">查看配置步骤 →</a>
         </div>
@@ -912,11 +912,25 @@
   </footer>
 
   <script>
-    // Fetch latest GitHub Release version & direct APK link
+    // Fetch latest GitHub Release version & APK link (gh-proxy first, direct fallback)
     (function loadLatestRelease() {
-      fetch('https://api.github.com/repos/thesadboy/TVBootDirect/releases/latest')
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
+      var apiUrl = 'https://api.github.com/repos/thesadboy/TVBootDirect/releases/latest';
+      var proxyPrefix = 'https://gh-proxy.com/';
+
+      function fetchJson(url) {
+        return fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        });
+      }
+
+      fetchJson(proxyPrefix + apiUrl)
+        .then(function (data) { return { data: data, useProxy: true }; })
+        .catch(function () {
+          return fetchJson(apiUrl).then(function (data) { return { data: data, useProxy: false }; });
+        })
+        .then(function (res) {
+          var data = res && res.data;
           if (!data || !data.tag_name) return;
           var verEl = document.getElementById('latest-ver');
           var btnEl = document.getElementById('download-btn');
@@ -924,7 +938,8 @@
           if (data.assets && data.assets.length) {
             for (var i = 0; i < data.assets.length; i++) {
               if (/\.apk$/i.test(data.assets[i].name)) {
-                btnEl.href = data.assets[i].browser_download_url;
+                var rawUrl = data.assets[i].browser_download_url;
+                btnEl.href = res.useProxy ? (proxyPrefix + rawUrl) : rawUrl;
                 break;
               }
             }

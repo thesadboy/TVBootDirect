@@ -31,9 +31,10 @@ final class AppUpdater {
 
     static final String ACTION_INSTALL_COMMIT = "com.local.tvboot.ACTION_INSTALL_COMMIT";
     private static final String TAG = "TVBoot";
+    private static final String GH_PROXY_PREFIX = "https://gh-proxy.com/";
     private static final String LATEST_RELEASE_API =
             "https://api.github.com/repos/thesadboy/TVBootDirect/releases/latest";
-    private static final int CONNECT_TIMEOUT_MS = 10000;
+    private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 15000;
     private static final int MAX_REDIRECTS = 6;
 
@@ -69,8 +70,34 @@ final class AppUpdater {
         return BuildConfig.VERSION_NAME;
     }
 
+    private static String buildProxyUrl(String url) {
+        if (TextUtils.isEmpty(url)) {
+            return null;
+        }
+        if (url.startsWith(GH_PROXY_PREFIX)) {
+            return null;
+        }
+        if (url.startsWith("https://github.com/") || url.startsWith("https://api.github.com/")) {
+            return GH_PROXY_PREFIX + url;
+        }
+        return null;
+    }
+
     static ReleaseInfo fetchLatestRelease() throws Exception {
-        HttpURLConnection conn = openWithRedirects(LATEST_RELEASE_API, "application/vnd.github+json");
+        String proxyUrl = buildProxyUrl(LATEST_RELEASE_API);
+        if (proxyUrl != null) {
+            try {
+                return fetchLatestReleaseFromUrl(proxyUrl);
+            } catch (Exception proxyErr) {
+                Log.w(TAG, "Proxy release check failed, falling back to direct GitHub API: "
+                        + proxyErr.getMessage());
+            }
+        }
+        return fetchLatestReleaseFromUrl(LATEST_RELEASE_API);
+    }
+
+    private static ReleaseInfo fetchLatestReleaseFromUrl(String urlStr) throws Exception {
+        HttpURLConnection conn = openWithRedirects(urlStr, "application/vnd.github+json");
         try {
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
@@ -128,9 +155,34 @@ final class AppUpdater {
         if (cancelled != null && cancelled.get()) {
             throw new DownloadCancelledException();
         }
+        String proxyUrl = buildProxyUrl(apkUrl);
+        if (proxyUrl != null) {
+            try {
+                return downloadApkFromUrl(ctx, proxyUrl, expectedSize, cancelled, listener);
+            } catch (DownloadCancelledException cancelledErr) {
+                throw cancelledErr;
+            } catch (Exception proxyErr) {
+                Log.w(TAG, "Proxy APK download failed, falling back to direct URL: "
+                        + proxyErr.getMessage());
+                if (cancelled != null && cancelled.get()) {
+                    throw new DownloadCancelledException();
+                }
+                if (listener != null) {
+                    listener.onProgress(0, expectedSize);
+                }
+            }
+        }
+        return downloadApkFromUrl(ctx, apkUrl, expectedSize, cancelled, listener);
+    }
+
+    private static File downloadApkFromUrl(Context ctx, String urlStr, long expectedSize,
+                                           AtomicBoolean cancelled, ProgressListener listener) throws Exception {
+        if (cancelled != null && cancelled.get()) {
+            throw new DownloadCancelledException();
+        }
         File outFile = new File(ctx.getCacheDir(), "tvboot_update.apk");
         deleteQuietly(outFile);
-        HttpURLConnection conn = openWithRedirects(apkUrl, "application/octet-stream");
+        HttpURLConnection conn = openWithRedirects(urlStr, "application/octet-stream");
         try {
             int code = conn.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
@@ -165,6 +217,9 @@ final class AppUpdater {
             if (downloaded <= 0) {
                 throw new IOException("安装包内容为空");
             }
+            if (!isValidZipHeader(outFile)) {
+                throw new IOException("下载内容不是有效的 APK 安装包");
+            }
             if (listener != null) {
                 listener.onProgress(downloaded, total > 0 ? total : downloaded);
             }
@@ -174,6 +229,16 @@ final class AppUpdater {
             throw e;
         } finally {
             conn.disconnect();
+        }
+    }
+
+    private static boolean isValidZipHeader(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            int b0 = in.read();
+            int b1 = in.read();
+            return b0 == 0x50 && b1 == 0x4B; // 'P', 'K'
+        } catch (IOException ignored) {
+            return false;
         }
     }
 
